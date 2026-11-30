@@ -1,0 +1,7 @@
+{
+  "client": "Phantom Client",
+  "version": "1.0.0",
+  "minecraft": "1.21.1",
+  "loader": "NeoForge",
+  "jar": "phantom-1.0.0.jar"
+}

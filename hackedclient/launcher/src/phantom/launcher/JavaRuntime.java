@@ -1,0 +1,208 @@
+package phantom.launcher;
+
+import java.io.File;
+import java.io.IOException;
+import java.lang.management.ManagementFactory;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** Detects a Java 21+ runtime by running {@code java -version}, without loading mod classes. */
+public final class JavaRuntime {
+    public static final int MINIMUM_MAJOR = 21;
+
+    private static final Pattern QUOTED_VERSION = Pattern.compile("\"([^\"]+)\"");
+    private static final Pattern VERSION_NUMBER = Pattern.compile("(\\d+)(?:\\.(\\d+))?");
+    private static final int MAX_CANDIDATES = 16;
+    private static final int PROBE_SECONDS = 3;
+
+    private JavaRuntime() {
+    }
+
+    /** Runs {@code <executable> -version} with a short timeout and parses the quoted version. */
+    public static Probe probe(String executable) {
+        if (executable == null || executable.isBlank()) {
+            return Probe.missing();
+        }
+        Process process;
+        try {
+            process = new ProcessBuilder(List.of(executable, "-version"))
+                    .redirectErrorStream(true).start();
+        } catch (IOException | RuntimeException e) {
+            return new Probe(executable, null, e.getMessage(), false);
+        }
+        String output;
+        try {
+            if (!process.waitFor(PROBE_SECONDS, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                process.waitFor(1, TimeUnit.SECONDS);
+                return new Probe(executable, null, "java -version timed out", false);
+            }
+            byte[] bytes = process.getInputStream().readNBytes(4096);
+            output = new String(bytes, StandardCharsets.UTF_8);
+        } catch (InterruptedException e) {
+            process.destroyForcibly();
+            Thread.currentThread().interrupt();
+            return new Probe(executable, null, "Java version check interrupted", false);
+        } catch (IOException e) {
+            return new Probe(executable, null, e.getMessage(), false);
+        }
+        Matcher quoted = QUOTED_VERSION.matcher(output);
+        String version = quoted.find() ? quoted.group(1) : null;
+        String firstLine = output.lines().findFirst().orElse("").trim();
+        boolean valid = majorVersion(version) >= MINIMUM_MAJOR;
+        return new Probe(executable, version, firstLine, valid);
+    }
+
+    /**
+     * Prefers an explicitly configured runtime, then JAVA_HOME, then PATH, and finally
+     * lets ProcessBuilder resolve a bare "java". An invalid configured runtime is returned
+     * (rather than silently replaced) so the UI can explain why the selection is unusable.
+     */
+    public static Probe detect(String configured) {
+        Set<String> candidates = new LinkedHashSet<>();
+        String selected = configured == null ? "" : configured.trim();
+        if (!selected.isBlank()) {
+            candidates.add(selected);
+        }
+        String javaHome = System.getenv("JAVA_HOME");
+        if (javaHome != null && !javaHome.isBlank()) {
+            Path home = pathOrNull(javaHome);
+            if (home != null) {
+                candidates.add(home.resolve("bin").resolve(executableName()).toString());
+            }
+        }
+        String path = System.getenv("PATH");
+        if (path != null) {
+            for (String entry : path.split(java.util.regex.Pattern.quote(File.pathSeparator))) {
+                Path directory = entry.isBlank() ? null : pathOrNull(entry);
+                if (directory != null) {
+                    candidates.add(directory.resolve(executableName()).toString());
+                }
+            }
+        }
+        candidates.add(executableName());
+
+        Probe invalidSelection = null;
+        int checked = 0;
+        for (String candidate : candidates) {
+            if (checked++ >= MAX_CANDIDATES) {
+                break;
+            }
+            Probe probe = probe(candidate);
+            if (probe.executable() == null) {
+                continue;
+            }
+            if (probe.valid()) {
+                return probe;
+            }
+            if (invalidSelection == null && candidate.equals(selected)) {
+                invalidSelection = probe;
+            }
+        }
+        return invalidSelection == null ? Probe.missing() : invalidSelection;
+    }
+
+    /** Total physical memory in whole GB, or 0 when the platform does not expose it. */
+    public static int availableMemoryGb() {
+        long bytes = 0;
+        try {
+            Object bean = ManagementFactory.getOperatingSystemMXBean();
+            Object value = bean.getClass().getMethod("getTotalPhysicalMemorySize").invoke(bean);
+            if (value instanceof Number number) {
+                bytes = number.longValue();
+            }
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // Fall back to /proc/meminfo below.
+        }
+        if (bytes <= 0) {
+            Path memInfo = Path.of("/proc/meminfo");
+            if (Files.isRegularFile(memInfo)) {
+                try {
+                    for (String line : Files.readAllLines(memInfo, StandardCharsets.UTF_8)) {
+                        if (line.startsWith("MemTotal:")) {
+                            String[] parts = line.trim().split("\\s+");
+                            bytes = Long.parseLong(parts[1]) * 1024L;
+                            break;
+                        }
+                    }
+                } catch (IOException | RuntimeException ignored) {
+                    // Unknown memory is handled by the 16 GB fallback.
+                }
+            }
+        }
+        return bytes <= 0 ? 0 : (int) Math.min(Integer.MAX_VALUE, bytes / (1024L * 1024L * 1024L));
+    }
+
+    /** 1..min(16 GB, physical GB - 1); assumes 16 GB when physical memory is unknown. */
+    public static int maxRecommendedRamMb() {
+        int totalGb = availableMemoryGb();
+        int capGb = totalGb <= 0 ? 16 : Math.min(16, Math.max(1, totalGb - 1));
+        return capGb * 1024;
+    }
+
+    private static Path pathOrNull(String value) {
+        try {
+            return Path.of(value);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static String executableName() {
+        return LauncherDirectories.isWindows() ? "java.exe" : "java";
+    }
+
+    private static int majorVersion(String version) {
+        if (version == null) {
+            return 0;
+        }
+        Matcher matcher = VERSION_NUMBER.matcher(version);
+        if (!matcher.find()) {
+            return 0;
+        }
+        int first;
+        try {
+            first = Integer.parseInt(matcher.group(1));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+        if (first != 1) {
+            return first;
+        }
+        // Legacy versions are named "1.8.0_301"; the major version is the second field.
+        try {
+            return Integer.parseInt(matcher.group(2));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /** Result of a {@code java -version} probe. */
+    public record Probe(String executable, String version, String details, boolean valid) {
+        public static Probe missing() {
+            return new Probe(null, null, null, false);
+        }
+
+        public String display() {
+            if (executable == null) {
+                return "No Java " + MINIMUM_MAJOR + "+ runtime detected (set JAVA_HOME or use Find Java…)";
+            }
+            String shown = version == null ? "unknown version" : version;
+            return "Java " + shown + (valid ? "" : " (requires " + MINIMUM_MAJOR + "+)")
+                    + " — " + executable;
+        }
+
+        @Override
+        public String toString() {
+            return display();
+        }
+    }
+}

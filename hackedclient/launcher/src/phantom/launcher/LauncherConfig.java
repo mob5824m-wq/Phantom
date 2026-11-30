@@ -1,0 +1,214 @@
+package phantom.launcher;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/** Persistent launcher settings. Only a Microsoft refresh token is ever stored. */
+public final class LauncherConfig {
+    /** RAM is clamped to 1..min(16 GB, physical GB - 1) when memory is detectable. */
+    public static final int MIN_RAM = 1024;
+    public static final int MAX_RAM = 32768;
+    public static final int WARN_RAM_MB = 8192;
+    public static final String DEFAULT_VERSION = "1.21.1";
+    public static final String DEFAULT_JVM_ARGS = "-XX:+UseG1GC";
+
+    public String gameDir;
+    public String selectedVersion = DEFAULT_VERSION;
+    public int ramMb = 4096;
+    public String jvmArgs = DEFAULT_JVM_ARGS;
+    public String modJarPath = "";
+    public String javaPath = "";
+    public String msClientId = AuthService.DEFAULT_CLIENT_ID;
+    public String refreshToken = "";
+    public String activeProfile = "";
+    public final List<Profile> profiles = new ArrayList<>();
+
+    private final Path configDir;
+    private final Path configFile;
+
+    private LauncherConfig(Path configDir) {
+        this.configDir = configDir;
+        this.configFile = configDir.resolve("launcher.json");
+        this.gameDir = LauncherDirectories.defaultGameDir().toString();
+    }
+
+    public static LauncherConfig load() {
+        Path dir = LauncherDirectories.defaultConfigDir();
+        LauncherConfig config = new LauncherConfig(dir);
+        try {
+            if (Files.isRegularFile(config.configFile)) {
+                String text = Files.readString(config.configFile, StandardCharsets.UTF_8);
+                Map<String, Object> root = Json.object(Json.parse(text));
+                String dirValue = Json.string(root, "gameDir", config.gameDir);
+                config.gameDir = dirValue == null || dirValue.isBlank()
+                        ? LauncherDirectories.defaultGameDir().toString() : dirValue;
+                config.selectedVersion = nonBlank(Json.string(root, "selectedVersion", DEFAULT_VERSION), DEFAULT_VERSION);
+                config.ramMb = clampRam(Json.integer(root, "ramMb", 4096));
+                config.jvmArgs = Json.string(root, "jvmArgs", DEFAULT_JVM_ARGS);
+                config.modJarPath = Json.string(root, "modJarPath", "");
+                config.javaPath = Json.string(root, "javaPath", "");
+                config.msClientId = nonBlank(Json.string(root, "msClientId", AuthService.DEFAULT_CLIENT_ID),
+                        AuthService.DEFAULT_CLIENT_ID);
+                config.refreshToken = Json.string(root, "refreshToken", "");
+                config.activeProfile = Json.string(root, "activeProfile", "");
+                for (Object item : Json.array(root, "profiles")) {
+                    try {
+                        Profile profile = Profile.fromJson(Json.object(item));
+                        if (!profile.name.isBlank()) {
+                            config.profiles.add(profile);
+                        }
+                    } catch (RuntimeException ignored) {
+                        // Skip malformed profiles instead of failing the whole config.
+                    }
+                }
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // A missing or malformed config simply falls back to safe defaults.
+        }
+        return config;
+    }
+
+    public Path configDir() {
+        return configDir;
+    }
+
+    public Path configFile() {
+        return configFile;
+    }
+
+    public Path gameDirPath() {
+        return LauncherDirectories.resolve(gameDir);
+    }
+
+    public void setRamMb(int value) {
+        this.ramMb = clampRam(value);
+    }
+
+    public static int clampRam(int value) {
+        return Math.max(MIN_RAM, Math.min(maxRecommendedRamMb(), value));
+    }
+
+    /** Highest slider/launch value: 1 GB minimum, 16 GB or physical GB - 1 maximum. */
+    public static int maxRecommendedRamMb() {
+        return Math.min(MAX_RAM, Math.max(MIN_RAM, JavaRuntime.maxRecommendedRamMb()));
+    }
+
+    /** The same settings written to disk, but safe to share in crash diagnostics. */
+    public String diagnosticsJson() {
+        return Json.write(toJson(true));
+    }
+
+    public void save() {
+        try {
+            Files.createDirectories(configDir);
+            Path temp = configFile.resolveSibling("launcher.json.tmp");
+            Files.writeString(temp, Json.write(toJson(false)), StandardCharsets.UTF_8);
+            try {
+                Files.move(temp, configFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException ignored) {
+                Files.move(temp, configFile, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException ignored) {
+            // Settings are best-effort; the launcher remains usable if disk is read-only.
+        }
+    }
+
+    private Map<String, Object> toJson(boolean redactToken) {
+        Map<String, Object> root = new java.util.LinkedHashMap<>();
+        root.put("gameDir", gameDir == null ? "" : gameDir);
+        root.put("selectedVersion", selectedVersion == null ? DEFAULT_VERSION : selectedVersion);
+        root.put("ramMb", ramMb);
+        root.put("jvmArgs", jvmArgs == null ? "" : jvmArgs);
+        root.put("modJarPath", modJarPath == null ? "" : modJarPath);
+        root.put("javaPath", javaPath == null ? "" : javaPath);
+        root.put("msClientId", msClientId == null || msClientId.isBlank()
+                ? AuthService.DEFAULT_CLIENT_ID : msClientId);
+        root.put("refreshToken", redactToken ? "<redacted>" : refreshToken == null ? "" : refreshToken);
+        root.put("activeProfile", activeProfile == null ? "" : activeProfile);
+        List<Object> profileValues = new ArrayList<>();
+        for (Profile profile : profiles) {
+            profileValues.add(profile.toJson());
+        }
+        root.put("profiles", profileValues);
+        return root;
+    }
+
+    public Profile findProfile(String name) {
+        if (name == null) {
+            return null;
+        }
+        for (Profile profile : profiles) {
+            if (profile.name.equals(name)) {
+                return profile;
+            }
+        }
+        return null;
+    }
+
+    public void upsertProfile(Profile profile) {
+        if (profile == null || profile.name.isBlank()) {
+            return;
+        }
+        Profile existing = findProfile(profile.name);
+        if (existing != null) {
+            profiles.set(profiles.indexOf(existing), profile);
+        } else {
+            profiles.add(profile);
+        }
+        activeProfile = profile.name;
+    }
+
+    public void deleteProfile(String name) {
+        profiles.removeIf(profile -> profile.name.equals(name));
+        if (name != null && name.equals(activeProfile)) {
+            activeProfile = "";
+        }
+    }
+
+    private static String nonBlank(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value;
+    }
+
+    /** A named, user-created launch configuration. */
+    public static final class Profile {
+        public String name;
+        public String version;
+        public int ramMb;
+        public String jvmArgs;
+        public String gameDir;
+
+        public Profile(String name, String version, int ramMb, String jvmArgs, String gameDir) {
+            this.name = name == null ? "" : name.trim();
+            this.version = nonBlank(version, DEFAULT_VERSION);
+            this.ramMb = clampRam(ramMb);
+            this.jvmArgs = jvmArgs == null ? "" : jvmArgs;
+            this.gameDir = nonBlank(gameDir, LauncherDirectories.defaultGameDir().toString());
+        }
+
+        Map<String, Object> toJson() {
+            Map<String, Object> map = new java.util.LinkedHashMap<>();
+            map.put("name", name);
+            map.put("version", version);
+            map.put("ramMb", ramMb);
+            map.put("jvmArgs", jvmArgs);
+            map.put("gameDir", gameDir);
+            return map;
+        }
+
+        static Profile fromJson(Map<String, Object> map) {
+            return new Profile(
+                    Json.string(map, "name", ""),
+                    Json.string(map, "version", DEFAULT_VERSION),
+                    Json.integer(map, "ramMb", 4096),
+                    Json.string(map, "jvmArgs", DEFAULT_JVM_ARGS),
+                    Json.string(map, "gameDir", LauncherDirectories.defaultGameDir().toString()));
+        }
+    }
+}
