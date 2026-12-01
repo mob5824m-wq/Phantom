@@ -927,7 +927,6 @@ public final class MinecraftInstall {
 
         public VersionEntry(String id, Path json, boolean installed) {
             this.id = id;
-            this.minecraftVersion = minecraftVersion;
             this.json = json;
             this.installed = installed;
         }
