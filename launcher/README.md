@@ -2,11 +2,48 @@
 
 A standalone, dependency-free Java 21 Swing launcher for Minecraft 1.21.1 with NeoForge and the
 Phantom Client mod. It is separate from the NeoForge mod source; it injects a built mod jar into
-the active sandbox at launch. It runs on Windows, macOS, Linux, and Debian with JDK 21.
+the active sandbox at launch. It runs on Windows, macOS, Linux and Debian; the installers bundle
+a Java 21 runtime and the Phantom mod jars, so nothing else needs to be installed.
 
 Every Minecraft version and mod loader runs in its own **sandbox instance**, and Phantom is
 **auto-injected** for NeoForge, Fabric and Forge — no manual **Install / Update** needed. See
 [Sandboxed instances](#sandboxed-instances) and [Auto-injection](#auto-injection).
+
+## Install
+
+Download the installer for your system from the repository's **Releases** page (every release lists
+the files built for Windows, macOS and Linux) and run it. The installed launcher is self-contained:
+it bundles a Java 21 runtime (no separate Java install is needed, for the launcher or for the game)
+and the built Phantom mod jars for NeoForge, Fabric and Forge, so auto-injection works out of the
+box.
+
+| System | File | Result |
+| --- | --- | --- |
+| Windows | `Phantom-<version>.exe` (per-user, no administrator) or `.msi` | Start-menu and desktop shortcuts; uninstall from Settings → Apps |
+| macOS (Apple Silicon) | `Phantom-<version>.dmg` or `.pkg` | `/Applications/Phantom.app` |
+| Linux | `phantom_<version>-1_amd64.deb` or `phantom-<version>-1.x86_64.rpm` | `/opt/phantom`, `Phantom` on the `PATH`, an applications-menu entry |
+| Any | `phantom-launcher-<version>-<os>-<arch>.tar.gz` / `.zip` | **Portable**: unpack and start `./run.sh` (`bash run.sh` if the executable bit was lost; `run.bat` on Windows). The folder holds the self-contained app image (`Phantom/`, `Phantom.app` or `Phantom\`, with its own Java runtime and the mod jars), the portable jar, `mod-jars/` and the run files |
+| Any with Java 21+ | `phantom-launcher-<version>.jar` + `run.sh` / `run.bat` (+ `mod-jars/`) | **Portable jar**: the run files start it on any OS or CPU, including Intel Macs and ARM Linux; keep `mod-jars/` next to the jar for auto-injection |
+
+The portable forms need no installation and write nothing outside the usual game and config
+folders, so they also fit a USB stick. `run.sh` / `run.bat` work like the checkout's: they start the
+app image when it is next to them (bundled runtime, no Java needed) and otherwise the jar with a
+Java 21+ they locate on the system (`JAVA_HOME`, `PATH`, then the usual install folders), and stop
+with a clear message when only an older Java is present. Build the portable folder yourself with
+`bash package.sh --portable`; see [Building the installers](#building-the-installers).
+
+* The installers are unsigned. On macOS, right-click **Phantom** → **Open** the first time (or run
+  `xattr -dr com.apple.quarantine /Applications/Phantom.app` after copying it); on Windows,
+  SmartScreen may need **More info** → **Run anyway**.
+* Game files, sandbox instances, the launcher config and its caches stay where they always were
+  (`~/.minecraft`, `%APPDATA%\.minecraft`, `~/Library/Application Support/minecraft` and the
+  matching config folder); the installer only adds the app.
+* Uninstall with the system's own app settings (Windows Settings → Apps, delete `Phantom.app`,
+  `apt remove phantom` / `dnf remove phantom`).
+
+Every CI run also builds the installers (`installers` job, uploaded as
+`phantom-launcher-<OS>` artifacts) and attaches them to a GitHub Release on `v*` tags. To build
+them yourself, see [Building the installers](#building-the-installers).
 
 ## Build and run
 
@@ -57,6 +94,48 @@ until it is built. `--with-jars` re-enables jar building explicitly; `--launcher
 (also `--no-jars`) skips it. The run scripts build only the launcher classes when they are
 missing, so starting the launcher never forces a full Gradle build.
 
+### Building the installers
+
+`package.sh` / `package.bat` build the [installers](#install) and the portable version from the
+launcher classes with `jpackage` (so a JDK 21+ is needed, not a JRE). Output goes to `launcher/dist/`
+(ignored by git) and is listed at the end:
+
+* the **portable folder**, always built: the self-contained app image (`Phantom/`, `Phantom.app` or
+  `Phantom\`, with a bundled Java runtime and the mod jars from the Gradle builds when present), the
+  cross-platform portable jar `phantom-launcher-<version>.jar` (launcher classes and dependencies
+  merged into one file), `mod-jars/` beside it, and `run.sh` / `run.bat` (copied from
+  `packaging/`), which start whichever form is present — the same build-then-run flow as
+  `build.sh` + `run.sh` in the checkout, except that there is nothing left to build after unpacking;
+* an **archive** of that folder, `phantom-launcher-<version>-<os>-<arch>.tar.gz` (`.zip` on Windows);
+* the platform **installer(s)**, unless you pass `--portable`.
+
+```sh
+bash package.sh                     # portable folder + archive + .deb and .rpm (Linux) or .dmg and .pkg (macOS)
+bash package.sh --portable          # portable folder + archive only: no installers, no WiX or rpm tools needed
+bash package.sh --version 1.2.0     # explicit version (default: mod_version from gradle.properties)
+bash package.sh --mod-jars DIR      # bundle the Phantom mod jars in DIR
+                                    # (default: build/libs, fabric/build/libs, forge/build/libs)
+bash package.sh --require-mod-jars  # fail unless the NeoForge, Fabric and Forge jars are all bundled
+```
+
+```bat
+package.bat
+package.bat --portable
+```
+
+Then start it with `dist/run.sh` or `dist\run.bat` (or the image's own launcher). `--types
+app-image` is the same as `--portable`.
+
+The same options apply on Windows. Relative `--mod-jars` and `--dest` paths are taken from the
+directory you run the script in, not from `launcher/`. `.exe` and `.msi` need WiX 3
+(`choco install wixtoolset --version 3.14.1`); `.deb` needs `dpkg-deb`, `dpkg` and `fakeroot`,
+and `.rpm` needs `rpmbuild` (`apt install rpm fakeroot`). A missing tool only skips that installer,
+with a warning — the portable folder and its archive are always produced. The whole run goes
+through `packaging/Packager.java` (`--help` lists every option), which also verifies the result by
+starting the packaged launcher (image and portable jar) with `--version` (it prints the version, the
+runtime and one class per dependency jar, and exits non-zero if anything is missing). The icon files in `packaging/icon/` are regenerated with `python3 make_icons.py` (needs
+Pillow).
+
 ## First launch
 
 1. The launcher detects the default Minecraft directory for your OS: `%APPDATA%\.minecraft` on
@@ -93,6 +172,12 @@ The instance is passed to the game as `--gameDir` (and is the process working di
 `mods/`, Phantom config (`phantom/`, `phantom-fabric/` or `phantom-forge/`), `saves/`, `options.txt`,
 `resourcepacks/`, `logs/` and `crash-reports/` are completely isolated from every other version and
 loader. A Fabric mod can no longer crash a NeoForge launch, and 1.21.1 mods never load into 1.8.9.
+
+The **Version** and **Mod loader** boxes on the Settings tab stay in step, because the Version box is
+what actually launches: choosing **None** switches it to the plain Minecraft version, choosing a loader
+switches it to that loader's installed profile for the same Minecraft version when one is listed (so
+it launches even with auto-install off), and otherwise leaves the plain version for **Auto-install on
+launch** to upgrade. Picking an installed loader profile in the Version box selects that loader in turn.
 
 Shared, read-only game data — `versions/`, `libraries/`, `assets/` and extracted natives — stays in
 the base game directory and is reused across instances, so nothing is duplicated. Upgrading a loader
@@ -200,7 +285,9 @@ launch:
 ## Java runtime and RAM
 
 The Launch tab runs `java -version` (3-second timeout) against, in order, the configured
-`javaPath`, `JAVA_HOME/bin/java`, entries on `PATH`, and a bare `java`. The quoted version is
+`javaPath`, `JAVA_HOME/bin/java`, the JVM the launcher itself is running on (for an installed app
+that is its bundled Java 21 runtime, so no separate Java is needed; from a checkout it is the JDK
+running `run.sh`), entries on `PATH`, and a bare `java`. The quoted version is
 parsed (including legacy `1.x` names); Java 21+ is required. The status label shows the detected
 version and executable path, in green when valid and red otherwise. **Find Java…** verifies a
 chosen executable and stores it as `javaPath`; the selected executable is placed at the front of
@@ -231,7 +318,10 @@ The Launch tab always shows hints. Common fixes:
 * Point the launcher at the directory containing `versions/`, `assets/` and `mods/`.
 * Select a NeoForge version if Phantom Client does not appear in-game.
 * Check the Mods tab for a `.disabled` suffix or an outdated Phantom Client version.
-* If Java is red on the Launch tab, install a 21+ JDK/JRE or set `javaPath` with **Find Java…**.
+* If Java is red on the Launch tab, set `javaPath` with **Find Java…** to a Java 21+ `java`
+  (the installed launcher normally runs the game on its own bundled runtime).
+* The installed launcher says a Phantom jar is missing: it only bundles the jars that existed when
+  it was packaged. Set **Built jar** to a built jar, or install a release that bundles it.
 * Allocate 4–8 GB for modded Minecraft, and close other memory-heavy applications.
 * Failed downloads are safe to retry; complete files are reused after SHA-1 verification.
 * For crashes, use Logs → **Copy Diagnostics** (token redacted) or open the newest report there.
@@ -245,8 +335,9 @@ The Launch tab always shows hints. Common fixes:
 3. Launch. The launcher copies the jar into the `1.21.1-neoforge` instance's `mods/` and NeoForge loads
    it. You do not need to click **Install / Update**.
 
-When run from the checkout the launcher finds the jar in `build/libs/`; otherwise point **Built jar**
-at it. An existing enabled or disabled Phantom jar in the instance is respected (never duplicated or
+When run from the checkout the launcher finds the jar in `build/libs/`; the installed launcher
+uses the copy bundled next to its own (see [Install](#install)); otherwise point **Built jar** at
+it. An existing enabled or disabled Phantom jar in the instance is respected (never duplicated or
 re-enabled). To update an injected jar, use **Install / Update** or delete it from the Mods tab and
 relaunch.
 
@@ -254,10 +345,10 @@ relaunch.
 
 1. Build the Fabric artifact from the project root with `bash gradlew -p fabric build` (JDK 21).
 2. In the launcher, select Minecraft **1.21.1**, choose **Fabric**, and enable **Auto-install on launch**, or select an existing Fabric 1.21.1 profile.
-3. Launch. When the launcher is run from the checkout it finds the JAR in `fabric/build/libs/`; otherwise point **Built jar** at the remapped `phantom-fabric-1.21.1-*.jar`. You do not need to click **Install / Update**.
+3. Launch. When the launcher is run from the checkout it finds the JAR in `fabric/build/libs/` (the installed launcher uses its bundled copy); otherwise point **Built jar** at the remapped `phantom-fabric-1.21.1-*.jar`. You do not need to click **Install / Update**.
 
 The launcher passes the JAR to Fabric Loader for that launch only; it does not copy it into or remove anything from `mods/`. It reuses any existing Fabric Phantom or Fabric API JAR in `mods/`, and downloads the pinned Fabric API into the launcher cache if needed. If no compatible Phantom JAR is found, the console explains how to provide one and Fabric starts without Phantom. The launcher respects a disabled Phantom JAR and a manually configured `-Dfabric.addMods` takes precedence.
 
 ### Launch Phantom on Forge 1.21.1
 
-Build the Forge artifact from the project root with `bash forge/gradlew -p forge build` (or `forge\gradlew.bat -p forge build` on Windows). Forge uses its own Gradle 9.3 wrapper because ForgeGradle 7 requires Gradle 9.3 or newer. Choose Minecraft **1.21.1** and **Forge** in the launcher; select **52.1.0 or newer in the 52.x series** if choosing a loader version manually. Enable **Auto-install on launch** to install Forge, or choose an existing Forge profile. Launch normally. The launcher finds the artifact in `forge/build/libs/` when run from the checkout; otherwise point **Built jar** at `phantom-forge-1.21.1-*.jar`. Forge discovers Phantom on the launch classpath. The launcher does not copy it into `mods/` or change any files there, and it respects existing enabled or disabled Forge Phantom JARs.
+Build the Forge artifact from the project root with `bash forge/gradlew -p forge build` (or `forge\gradlew.bat -p forge build` on Windows). Forge uses its own Gradle 9.3 wrapper because ForgeGradle 7 requires Gradle 9.3 or newer. Choose Minecraft **1.21.1** and **Forge** in the launcher; select **52.1.2 or newer in the 52.x series** if choosing a loader version manually. Enable **Auto-install on launch** to install Forge, or choose an existing Forge profile. Launch normally. The launcher finds the artifact in `forge/build/libs/` when run from the checkout (the installed launcher uses its bundled copy); otherwise point **Built jar** at `phantom-forge-1.21.1-*.jar`. Forge discovers Phantom on the launch classpath. The launcher does not copy it into `mods/` or change any files there, and it respects existing enabled or disabled Forge Phantom JARs.

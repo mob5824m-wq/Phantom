@@ -1,7 +1,9 @@
 package phantom.launcher;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /**
@@ -74,6 +76,43 @@ public final class Instances {
     /** Returns the id when it is a plain vanilla Minecraft version (e.g. {@code 1.21.1}), else null. */
     public static String vanillaVersion(String id) {
         return id != null && VANILLA_VERSION.matcher(id).matches() ? id : null;
+    }
+
+    /**
+     * The version the launcher's Version box should show after the Mod loader box changes, so the two
+     * boxes agree about what will launch. {@code wantedFamily} is {@link #VANILLA} for "None".
+     * <ul>
+     *   <li>Vanilla: a loader profile is replaced by its Minecraft version; a plain version is kept.</li>
+     *   <li>A loader: a version on another loader is replaced by that loader's installed profile for the
+     *       same Minecraft version when one is listed, otherwise by the plain Minecraft version, which the
+     *       launcher upgrades at launch. A version already on that loader is kept.</li>
+     * </ul>
+     *
+     * @param available ids listed in the Version box
+     * @param minecraftVersionOf the base Minecraft version of an id (plain id or a profile's parent), or null
+     * @return the id to select, or null when the current selection should stay
+     */
+    public static String versionForLoader(String wantedFamily, String currentId, List<String> available,
+                                          Function<String, String> minecraftVersionOf) {
+        if (wantedFamily == null || currentId == null || available == null) {
+            return null;
+        }
+        if (wantedFamily.equals(loaderFamily(currentId, null))) {
+            return null;
+        }
+        String minecraft = minecraftVersionOf.apply(currentId);
+        if (minecraft == null) {
+            return null;
+        }
+        if (VANILLA.equals(wantedFamily)) {
+            return available.contains(minecraft) ? minecraft : null;
+        }
+        for (String id : available) {
+            if (wantedFamily.equals(loaderFamily(id, null)) && minecraft.equals(minecraftVersionOf.apply(id))) {
+                return id;
+            }
+        }
+        return available.contains(minecraft) && !minecraft.equals(currentId) ? minecraft : null;
     }
 
     /** A safe single path segment for instance names built from version/loader tokens. */

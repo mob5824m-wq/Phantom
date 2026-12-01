@@ -37,7 +37,8 @@ public final class NeoForgeClient {
             }
         }
         @SubscribeEvent public void onKey(InputEvent.Key event) { hooks.onKey(event.getKey(), event.getAction()); }
-        @SubscribeEvent public void onMouse(InputEvent.MouseButton event) { hooks.onMouse(event.getButton(), event.getAction()); }
+        // InputEvent.MouseButton is abstract in NeoForge; the bus refuses to register for it.
+        @SubscribeEvent public void onMouse(InputEvent.MouseButton.Pre event) { hooks.onMouse(event.getButton(), event.getAction()); }
         @SubscribeEvent public void onScroll(InputEvent.MouseScrollingEvent event) {
             MouseScrollEvent scroll = new MouseScrollEvent(event.getScrollDeltaY());
             EVENTS.post(scroll);

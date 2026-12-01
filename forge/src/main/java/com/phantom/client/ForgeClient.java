@@ -7,24 +7,30 @@ import com.phantom.client.event.events.MovementInputUpdateEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.client.event.*;
+import net.minecraftforge.client.gui.overlay.ForgeLayeredDraw;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent.ClientTickEvent;
 import net.minecraftforge.event.TickEvent.RenderTickEvent;
 import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.loading.FMLPaths;
 
 import static com.phantom.client.PhantomClient.*;
 
 @Mod(PhantomClient.MOD_ID)
 public final class ForgeClient {
-    public ForgeClient() {
+    public ForgeClient(FMLJavaModLoadingContext context) {
         Minecraft mc = Minecraft.getInstance();
         initialize(new ConfigManager(mc != null && mc.gameDirectory != null ? mc.gameDirectory.toPath()
                 : FMLPaths.GAMEDIR.get(), "phantom-forge"));
-        MinecraftForge.EVENT_BUS.register(new EventBridge());
+        EventBridge bridge = new EventBridge();
+        MinecraftForge.EVENT_BUS.register(bridge);
+        // AddGuiOverlayLayersEvent is a mod-bus event, so the bridge listens there too.
+        context.getModEventBus().addListener(bridge::onAddGuiLayers);
     }
 
     public static final class EventBridge {
@@ -33,7 +39,20 @@ public final class ForgeClient {
         @SubscribeEvent public void onFrame(RenderTickEvent.Pre event) { hooks.onFrame(event.getTimer()); }
         @SubscribeEvent public void onTick(ClientTickEvent.Pre event) { hooks.onClientTick(); }
         @SubscribeEvent public void onTickPost(ClientTickEvent.Post event) { hooks.onClientTickPost(); }
-        @SubscribeEvent public void onGui(RenderGuiEvent.Post event) { hooks.onRenderGui(event.getGuiGraphics(), Minecraft.getInstance().getTimer()); }
+
+        /**
+         * Forge removed RenderGuiEvent in 1.20.5 and only replaced it in 52.1.2, when the HUD became a
+         * named {@link ForgeLayeredDraw}. Phantom's 2D hook is appended to the root layer stack, so it
+         * is drawn once per frame on top of every vanilla layer, like NeoForge's RenderGuiEvent.Post.
+         */
+        public void onAddGuiLayers(AddGuiOverlayLayersEvent event) {
+            event.getLayeredDraw().add(ResourceLocation.fromNamespaceAndPath(MOD_ID, "hud"),
+                    (graphics, tracker) -> hooks.onRenderGui(graphics, tracker));
+        }
+
+        // Forge 52 marks getPoseStack() for removal but offers no other accessor for the model-view
+        // matrix that Render3DEvent needs, so the deprecation is suppressed here on purpose.
+        @SuppressWarnings("removal")
         @SubscribeEvent public void onLevel(RenderLevelStageEvent event) {
             if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
                 // Forge supplies the model-view matrix instead of a PoseStack.

@@ -40,7 +40,7 @@ final class ForgeLaunchMods {
     }
 
     private static Path findBuild() throws IOException {
-        for (Path dir : List.of(Path.of("forge/build/libs"), Path.of("../forge/build/libs"))) {
+        for (Path dir : AppHome.withBundled("forge/build/libs", "../forge/build/libs")) {
             if (!Files.isDirectory(dir)) continue;
             try (var files = Files.list(dir)) {
                 Path jar = files.filter(path -> path.getFileName().toString().matches("phantom-forge-1\\.21\\.1-.*\\.jar"))

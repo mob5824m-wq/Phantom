@@ -5,4 +5,13 @@ pluginManagement {
     }
 }
 
+plugins {
+    // ForgeGradle 7 runs its Minecraft Mavenizer tool on Java 25 even though the mod itself
+    // compiles with the Java 21 toolchain. This resolver lets Gradle download that JDK into
+    // ~/.gradle/jdks when it isn't installed; without it the build fails with
+    // "Cannot find a Java installation ... matching: {languageVersion=25}".
+    // The official Forge 1.21.1 MDK ships the same plugin.
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
 rootProject.name = 'phantom-forge'

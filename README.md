@@ -27,6 +27,14 @@ and the rest still build. Pass `--launcher-only` to build just the launcher clas
 Gradle or network access. Run it with `./launcher/run.sh` (Linux/macOS/Debian) or
 `launcher\run.bat` (Windows). The launcher uses [MinecraftAuth](https://github.com/RaphiMC/MinecraftAuth) for Microsoft device-code auth.
 
+To install the launcher instead of running it from the checkout, build the installers with
+`bash package.sh` / `package.bat` (needs a JDK 21+): a self-contained app that bundles a Java 21
+runtime and the mod jars, as `.exe`/`.msi`, `.dmg`/`.pkg` and `.deb`/`.rpm` installers, plus a
+portable version (`bash package.sh --portable`): a folder with the self-contained app image, a
+single `phantom-launcher.jar` that runs on any OS with Java 21+, the mod jars and `run.sh` /
+`run.bat` to start it — the same run-file flow as the checkout. CI builds everything on every push
+and attaches it to GitHub Releases on `v*` tags; see [Install](launcher/README.md#install).
+
 The Phantom launcher **auto-injects** this jar at launch (NeoForge copies it into the instance's
 `mods/`; Fabric and Forge load it without copying), so no manual install is needed. Each Minecraft
 version and mod loader runs in its own **sandbox** under `.minecraft/instances/<version>-<loader>/`,
@@ -53,9 +61,9 @@ bash forge/gradlew -p forge build
 bash forge/gradlew -p forge runClient
 ```
 
-Forge uses its own Gradle 9.3 wrapper because ForgeGradle 7 requires Gradle 9.3 or newer; the main, Fabric, and NeoForge builds continue using the root wrapper.
+Forge uses its own Gradle 9.3 wrapper because ForgeGradle 7 requires Gradle 9.3 or newer; the main, Fabric, and NeoForge builds continue using the root wrapper. ForgeGradle also runs its internal Mavenizer tool on JDK 25, so the first Forge build downloads one into `~/.gradle/jdks` through the Foojay toolchain resolver in `forge/settings.gradle` (as the official Forge MDK does); the mod itself is still compiled with JDK 21. The Mavenizer additionally downloads a JDK 8 for its mapping step. If either download is cut short (`Unexpected end of ZLIB input stream` / `Failed to find JDK for version 8`), delete the partial copy under `~/.gradle/caches/minecraftforge/forgegradle/mavenizer/caches/` (for example `OpenJDK8U-jdk_*`) and run the build again; the other loaders and the launcher are unaffected by a failed Forge build.
 
-The Forge build targets **Forge 52.1.0 or newer in the 52.x series** on **Minecraft 1.21.1**, with JDK 21. The Phantom launcher adds the Forge JAR to the game classpath at startup, where Forge discovers it as a mod. It finds local builds in `forge/build/libs/`, or you can point **Built jar** at the artifact. There is no need to copy the JAR into `mods/` or click **Install / Update**. Forge does not require Fabric API.
+The Forge build targets **Forge 52.1.2 or newer in the 52.x series** on **Minecraft 1.21.1**, with JDK 21. Forge removed its old `RenderGuiEvent` in 1.20.5 and only added the replacement HUD layer hook (`AddGuiOverlayLayersEvent`) in 52.1.2, so Phantom's HUD cannot render on 52.1.0 or 52.1.1 and the mod declares 52.1.2 as its minimum. The Phantom launcher adds the Forge JAR to the game classpath at startup, where Forge discovers it as a mod. It finds local builds in `forge/build/libs/`, or you can point **Built jar** at the artifact. There is no need to copy the JAR into `mods/` or click **Install / Update**. Forge does not require Fabric API.
 
 Forge uses the same module registry as NeoForge and Fabric and saves settings separately in `phantom-forge/`. For a local smoke test, open the ClickGUI with Right Shift, toggle a movement module, check a HUD element and a world overlay, and press Insert to disable all modules.
 
@@ -77,6 +85,122 @@ Forge uses the same module registry as NeoForge and Fabric and saves settings se
 Every module has a name, description, category, toggle state, configurable keybind, typed settings, enable/disable callbacks and event handling. Adding one is a single class plus a line in `ModuleManager.registerModules()`.
 
 Categories: **Combat**, **Movement**, **Player**, **Render**, **World**, **Misc**.
+
+The complete module list, grouped by category and otherwise in `ModuleManager.registerModules()`
+order (the ClickGUI order):
+
+**Combat (17)**
+
+| Module | What it does |
+| --- | --- |
+| KillAura | Automatically attacks nearby entities. |
+| AimAssist | Smoothly aims at nearby entities. |
+| AutoClicker | Automatically clicks at a chosen CPS. |
+| ReachDisplay | Displays the reach of your last attack. |
+| Criticals | Attempts critical hits on every attack. |
+| Velocity | Reduces or cancels knockback. |
+| AntiKnockback | Reduces knockback during combat. |
+| TriggerBot | Attacks the entity under your crosshair. |
+| Hitbox | Highlights entity hitboxes with an overlay. |
+| AutoTotem | Automatically equips a totem of undying. |
+| AutoArmor | Equips and replaces armor automatically. |
+| CrystalAura | Attacks and places end crystals. |
+| Surround | Places blocks around the player. |
+| AutoGapple | Automatically eats golden apples. |
+| ShieldBreaker | Breaks shields by attacking blocking players. |
+| TargetHud | Displays information about the current target. |
+| ComboCounter | Counts consecutive attacks. |
+
+**Movement (14)**
+
+| Module | What it does |
+| --- | --- |
+| Sprint | Forces sprinting whenever the player is moving. |
+| AutoSprint | Sprints after a single forward impulse. |
+| Speed | Increases movement speed while staying within vanilla limits. |
+| Step | Steps up single-block obstacles. |
+| SafeWalk | Prevents walking off edges. |
+| Jesus | Walks on the surface of water. |
+| NoSlow | Maintains movement speed while using items or shielding. |
+| Flight | Allows free movement through the air. |
+| LongJump | Charges a boosted jump while standing still. |
+| Spider | Climbs walls when moving into them. |
+| InventoryMove | Allows movement while the inventory is open. |
+| KeepSprint | Keeps sprinting while attacking or using items. |
+| Blink | Delays movement packets to freeze server-side position. |
+| Timer | Changes the client prediction tick rate. |
+
+**Player (13)**
+
+| Module | What it does |
+| --- | --- |
+| FullBright | Brightens the world in dark areas. |
+| NoFall | Avoids fall damage near the ground. |
+| FastPlace | Places blocks faster while holding use. |
+| FastBreak | Breaks blocks faster while holding attack. |
+| AutoTool | Automatically selects the best tool. |
+| AutoEat | Automatically eats when hungry. |
+| AntiAFK | Prevents being kicked for idling. |
+| AutoFish | Automatically reels in when a fish bites. |
+| ChestStealer | Quickly transfers items from containers. |
+| InventoryCleaner | Drops unwanted inventory items. |
+| ItemScroller | Scrolls the hotbar with the wheel or bound keys. |
+| Freecam | Moves the camera independently from the player. |
+| NameProtect | Hides the local player's name. |
+
+**Render (13)**
+
+| Module | What it does |
+| --- | --- |
+| ESP | Draws visible boxes around nearby entities. |
+| Player ESP | Highlights other players through walls. |
+| Mob ESP | Outlines nearby mobs through walls. |
+| Item ESP | Highlights dropped items on the ground. |
+| Chest ESP | Shows nearby chests, barrels and shulker boxes. |
+| Tracers | Draws lines from the crosshair to entities. |
+| Nametags | Customises entity name tags. |
+| Storage ESP | Outlines all nearby storage containers. |
+| Chams | Projected silhouettes for living entities. |
+| Breadcrumbs | Draws a trail of recent player positions. |
+| Block Overlay | Hides selected block screen overlays. |
+| China Hat | Draws a cone above the nearest player's head. |
+| ArrayList | Lists enabled modules in the top-right corner. |
+
+**World (11)**
+
+| Module | What it does |
+| --- | --- |
+| XRay | Reveals nearby ores through solid blocks. |
+| Seed Finder | Finds the world seed used by XRay. |
+| Nuker | Breaks nearby blocks automatically. |
+| Scaffold | Automatically places blocks beneath you. |
+| Eagle | Holds shift near edges to prevent falling. |
+| Fast Mine | Accelerates breaking the block under the crosshair. |
+| Auto Build | Builds a small platform or pillar automatically. |
+| Cave Finder | Scans for nearby caves and draws screen markers. |
+| Ore ESP | Outlines ores with configurable colours. |
+| Anti Fire | Prevents fire damage and hides the fire overlay. |
+| Weather Changer | Changes the client-side weather visuals. |
+
+**Misc (15)**
+
+| Module | What it does |
+| --- | --- |
+| Discord RPC | Writes local Rich Presence state for a Discord bridge. |
+| HUD Editor | Enables the HUD editor overlay. |
+| Click GUI | Opens the Phantom ClickGUI. |
+| Notifications | Toggles HUD toast notifications. |
+| Anti Crash | Reduces client load to avoid crash-heavy scenes. |
+| Client Sounds | Plays vanilla UI sounds on client events. |
+| ModuleList | Shows the active module list on the HUD. |
+| Coordinates | Shows your current XYZ position on the HUD. |
+| FPS Counter | Shows the current frame rate on the HUD. |
+| Ping Display | Shows your server latency on the HUD. |
+| Keystrokes | Shows keyboard input states on the HUD. |
+| CPS Counter | Shows clicks per second on the HUD. |
+| ArmorHUD | Shows armour durability on the HUD. |
+| PotionHUD | Shows active potion effects on the HUD. |
+| SessionInfo | Shows session play time and deaths on the HUD. |
 
 ### Settings
 

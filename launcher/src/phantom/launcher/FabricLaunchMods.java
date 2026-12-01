@@ -87,7 +87,7 @@ final class FabricLaunchMods {
     }
 
     private static Path findLocalBuild() throws IOException {
-        for (Path dir : List.of(Path.of("fabric/build/libs"), Path.of("../fabric/build/libs"))) {
+        for (Path dir : AppHome.withBundled("fabric/build/libs", "../fabric/build/libs")) {
             for (Path jar : jars(dir)) {
                 if (jar.getFileName().toString().startsWith("phantom-fabric-" + MINECRAFT + "-")
                         && supportsPhantom(jar)) return jar;

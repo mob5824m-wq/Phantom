@@ -6,7 +6,9 @@ plugins {
 def sharedProperties = new Properties()
 file('../gradle.properties').withInputStream { sharedProperties.load(it) }
 def mcVersion = '1.21.1'
-def forgeVersion = '52.1.0'
+// 52.1.2 is the first Forge 1.21.1 release with AddGuiOverlayLayersEvent (the HUD layer API that
+// replaced the removed RenderGuiEvent); mods.toml turns this into the runtime Forge range.
+def forgeVersion = '52.1.2'
 version = sharedProperties.getProperty('mod_version')
 group = sharedProperties.getProperty('mod_group_id')
 base.archivesName = "phantom-forge-${mcVersion}"
