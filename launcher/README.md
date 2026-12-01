@@ -10,26 +10,52 @@ Every Minecraft version and mod loader runs in its own **sandbox instance**, and
 
 ## Build and run
 
-Requirements: JDK 21 or newer on the `PATH`.
+Requirements: JDK 21 or newer on the `PATH`. Building the mod jars additionally needs network
+access for Gradle to fetch Minecraft and the mod loaders.
 
 Linux/macOS/Debian:
 
 ```sh
-cd launcher
+# From the repo root: launcher classes + all three mod jars
 bash build.sh
-./run.sh
+
+# Launcher classes only (fast, no network)
+bash launcher/build.sh --launcher-only
+
+launcher/run.sh
 ```
+
+(`bash build.sh` inside `launcher/` is equivalent to the root `build.sh`.)
 
 Windows (Command Prompt):
 
 ```bat
-cd launcher
+rem From the repo root: launcher classes + all three mod jars
 build.bat
-run.bat
+
+rem Launcher classes only (fast, no network)
+launcher\build.bat --launcher-only
+
+launcher\run.bat
 ```
 
-Classes are written to `launcher/build/classes`. No Gradle, Maven or third-party libraries are
-used.
+(`launcher\build.bat` from inside `launcher\` is equivalent to the root `build.bat`.)
+
+The launcher itself is plain Java: classes are written to `launcher/build/classes` with no
+Gradle, Maven or third-party libraries. By default the build scripts then invoke the Gradle
+wrapper to build the mod jars used by [auto-injection](#auto-injection):
+
+| Loader | Gradle task | Artifact |
+| --- | --- | --- |
+| NeoForge | `gradlew build` | `build/libs/phantom-<version>.jar` |
+| Fabric | `gradlew -p fabric build` | `fabric/build/libs/phantom-fabric-1.21.1-<version>.jar` |
+| Forge | `gradlew -p forge build` | `forge/build/libs/phantom-forge-1.21.1-<version>.jar` |
+
+Each loader builds independently: if one fails (for example offline), the script prints a
+warning and continues — the launcher still works, and auto-injection reports the missing jar
+until it is built. `--with-jars` re-enables jar building explicitly; `--launcher-only`
+(also `--no-jars`) skips it. The run scripts build only the launcher classes when they are
+missing, so starting the launcher never forces a full Gradle build.
 
 ## First launch
 

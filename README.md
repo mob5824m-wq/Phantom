@@ -14,14 +14,18 @@ Requires JDK 21.
 ./gradlew test             # JUnit tests (events, settings, config, mixin targets)
 ```
 
-The standalone launcher is built separately:
+To build everything — the standalone launcher classes plus the NeoForge, Fabric and Forge mod
+jars used by auto-injection — run the build script for your OS from the repo root:
 
 ```bash
-cd launcher && bash build.sh      # Linux/macOS/Debian
-cd launcher && build.bat          # Windows
+bash build.sh                     # Linux/macOS/Debian
+build.bat                         # Windows (Command Prompt)
 ```
 
-Run it with `./launcher/run.sh` (Linux/macOS/Debian) or `launcher\run.bat` (Windows). The launcher uses [MinecraftAuth](https://github.com/RaphiMC/MinecraftAuth) for Microsoft device-code auth.
+Each mod jar builds independently; a loader that fails (for example offline) prints a warning
+and the rest still build. Pass `--launcher-only` to build just the launcher classes without
+Gradle or network access. Run it with `./launcher/run.sh` (Linux/macOS/Debian) or
+`launcher\run.bat` (Windows). The launcher uses [MinecraftAuth](https://github.com/RaphiMC/MinecraftAuth) for Microsoft device-code auth.
 
 The Phantom launcher **auto-injects** this jar at launch (NeoForge copies it into the instance's
 `mods/`; Fabric and Forge load it without copying), so no manual install is needed. Each Minecraft
