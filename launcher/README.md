@@ -114,7 +114,8 @@ package.bat
 package.bat --types app-image
 ```
 
-The same options apply on Windows. `.exe` and `.msi` need WiX 3
+The same options apply on Windows. Relative `--mod-jars` and `--dest` paths are taken from the
+directory you run the script in, not from `launcher/`. `.exe` and `.msi` need WiX 3
 (`choco install wixtoolset --version 3.14.1`); `.deb` needs `dpkg-deb`, `dpkg` and `fakeroot`,
 and `.rpm` needs `rpmbuild` (`apt install rpm fakeroot`). A missing tool only skips that installer,
 with a warning — the app image, the portable archive and the portable jar are always produced. The

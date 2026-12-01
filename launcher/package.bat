@@ -15,6 +15,8 @@ rem
 rem Output goes to dist\ (ignored by git) and is listed at the end. Everything runs through
 rem packaging\Packager.java; run it with --help for all options.
 setlocal
+rem Relative --mod-jars/--dest paths belong to the caller's directory, not to launcher\.
+if not defined PHANTOM_INVOCATION_DIR set "PHANTOM_INVOCATION_DIR=%CD%"
 cd /d "%~dp0"
 
 call build.bat --launcher-only

@@ -17,6 +17,10 @@
 # for all options.
 set -eu
 
+# Relative --mod-jars/--dest paths belong to the caller's directory, not to launcher/.
+PHANTOM_INVOCATION_DIR="${PHANTOM_INVOCATION_DIR:-$PWD}"
+export PHANTOM_INVOCATION_DIR
+
 cd "$(dirname "$0")"
 
 sh build.sh --launcher-only

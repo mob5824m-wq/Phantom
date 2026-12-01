@@ -207,7 +207,7 @@ public final class Packager {
                 case "--name" -> name = require(args, ++i, arg);
                 case "--maintainer" -> maintainer = require(args, ++i, arg);
                 case "--arch" -> arch = require(args, ++i, arg);
-                case "--dest" -> dest = Path.of(require(args, ++i, arg)).toAbsolutePath().normalize();
+                case "--dest" -> dest = resolvePath(require(args, ++i, arg));
                 case "--types" -> {
                     types.clear();
                     for (String type : require(args, ++i, arg).split(",")) {
@@ -217,7 +217,7 @@ public final class Packager {
                         }
                     }
                 }
-                case "--mod-jars" -> modJarDirs.add(Path.of(require(args, ++i, arg)).toAbsolutePath().normalize());
+                case "--mod-jars" -> modJarDirs.add(resolvePath(require(args, ++i, arg)));
                 case "--no-mod-jars" -> bundleModJars = false;
                 case "--require-mod-jars" -> requireModJars = true;
                 case "-h", "--help" -> {
@@ -234,6 +234,22 @@ public final class Packager {
                 }
             }
         }
+    }
+
+    /**
+     * Relative paths are taken from the directory the packaging script was started in (the scripts
+     * export it as {@code PHANTOM_INVOCATION_DIR} before changing into {@code launcher/}), so
+     * {@code bash package.sh --mod-jars mods-dist} means the same thing wherever the script lives.
+     */
+    private static Path resolvePath(String value) {
+        Path path = Path.of(value);
+        if (!path.isAbsolute()) {
+            String invocationDir = System.getenv("PHANTOM_INVOCATION_DIR");
+            if (invocationDir != null && !invocationDir.isBlank()) {
+                path = Path.of(invocationDir, value);
+            }
+        }
+        return path.toAbsolutePath().normalize();
     }
 
     private static String require(String[] args, int index, String option) {
@@ -384,7 +400,7 @@ public final class Packager {
         for (String loader : List.of("neoforge", "fabric", "forge")) {
             List<Path> found = candidates.get(loader);
             if (found == null || found.isEmpty()) {
-                System.out.println("WARNING: no " + loader + " Phantom jar found in " + dirs
+                System.out.println("WARNING: no " + loader + " Phantom jar found in " + describe(dirs)
                         + "; the installed launcher will report it missing until the Built jar is set.");
                 continue;
             }
@@ -394,6 +410,17 @@ public final class Packager {
             System.out.println("Bundling " + loader + " jar: " + jar);
         }
         return bundled;
+    }
+
+    private static String describe(List<Path> dirs) {
+        StringBuilder text = new StringBuilder();
+        for (Path dir : dirs) {
+            if (text.length() > 0) {
+                text.append(", ");
+            }
+            text.append(dir).append(Files.isDirectory(dir) ? "" : " (missing)");
+        }
+        return text.toString();
     }
 
     /** The loader whose metadata the jar carries, provided it also holds Phantom's client classes. */
