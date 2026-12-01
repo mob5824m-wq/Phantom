@@ -22,7 +22,12 @@ box.
 | Windows | `Phantom-<version>.exe` (per-user, no administrator) or `.msi` | Start-menu and desktop shortcuts; uninstall from Settings → Apps |
 | macOS (Apple Silicon) | `Phantom-<version>.dmg` or `.pkg` | `/Applications/Phantom.app` |
 | Linux | `phantom_<version>-1_amd64.deb` or `phantom-<version>-1.x86_64.rpm` | `/opt/phantom`, `Phantom` on the `PATH`, an applications-menu entry |
-| Any | `phantom-launcher-<version>-<os>-<arch>.tar.gz` / `.zip` | Portable: unpack and run `Phantom/bin/Phantom`, `Phantom.app` or `Phantom.exe` |
+| Any | `phantom-launcher-<version>-<os>-<arch>.tar.gz` / `.zip` | **Portable**, self-contained: unpack and run `Phantom/bin/Phantom`, `Phantom.app` or `Phantom.exe` (bundles the Java runtime and mod jars, nothing to install) |
+| Any with Java 21+ | `phantom-launcher-<version>.jar` (+ the `mod-jars` folder) | **Portable jar**: `java -jar phantom-launcher-<version>.jar` (or double-click) on any OS or CPU, including Intel Macs and ARM Linux; keep `mod-jars/` next to the jar for auto-injection |
+
+The two portable forms need no installation and write nothing outside the usual game and config
+folders, so they also fit a USB stick. The jar is the only build that needs a Java 21+ on the
+system; everything else brings its own runtime.
 
 * The installers are unsigned. On macOS, right-click **Phantom** → **Open** the first time (or run
   `xattr -dr com.apple.quarantine /Applications/Phantom.app` after copying it); on Windows,
@@ -90,9 +95,10 @@ missing, so starting the launcher never forces a full Gradle build.
 
 `package.sh` / `package.bat` build the [installers](#install) from the launcher classes with
 `jpackage` (so a JDK 21+ is needed, not a JRE): a self-contained app image with a bundled Java
-runtime and the mod jars from the Gradle builds (when present), the platform installer(s), and a
-portable archive of the image. Output goes to `launcher/dist/` (ignored by git) and is listed at the
-end.
+runtime and the mod jars from the Gradle builds (when present), the platform installer(s), a
+portable archive of the image, and the cross-platform portable jar (`phantom-launcher-<version>.jar`,
+launcher classes and dependencies merged into one file, plus a `mod-jars/` folder beside it). Output
+goes to `launcher/dist/` (ignored by git) and is listed at the end.
 
 ```sh
 bash package.sh                     # app image + .deb and .rpm (Linux) or .dmg and .pkg (macOS)
@@ -111,11 +117,12 @@ package.bat --types app-image
 The same options apply on Windows. `.exe` and `.msi` need WiX 3
 (`choco install wixtoolset --version 3.14.1`); `.deb` needs `dpkg-deb`, `dpkg` and `fakeroot`,
 and `.rpm` needs `rpmbuild` (`apt install rpm fakeroot`). A missing tool only skips that installer,
-with a warning — the app image and the portable archive are always produced. The whole run goes
-through `packaging/Packager.java` (`--help` lists every option), which also verifies the result by
-starting the packaged launcher with `--version` (it prints the version, the bundled runtime and one
-class per dependency jar, and exits non-zero if anything is missing). The icon files in
-`packaging/icon/` are regenerated with `python3 make_icons.py` (needs Pillow).
+with a warning — the app image, the portable archive and the portable jar are always produced. The
+whole run goes through `packaging/Packager.java` (`--help` lists every option), which also verifies
+the result by starting the packaged launcher (image and portable jar) with `--version` (it prints
+the version, the runtime and one class per dependency jar, and exits non-zero if anything is
+missing). The icon files in `packaging/icon/` are regenerated with `python3 make_icons.py` (needs
+Pillow).
 
 ## First launch
 

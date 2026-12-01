@@ -1,3 +1,4 @@
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -9,10 +10,12 @@ import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
@@ -27,8 +30,9 @@ import java.util.zip.ZipFile;
 /**
  * Builds the installable Phantom launcher with {@code jpackage} (JDK 21+): a self-contained
  * application image that bundles a Java runtime and the built mod jars, the platform installer(s),
- * and a portable archive of the image. Run from the {@code launcher/} directory via
- * {@code package.sh} / {@code package.bat}, which compile this file into {@code build/tools}.
+ * a portable archive of the image, and a cross-platform portable jar ({@code java -jar}). Run from
+ * the {@code launcher/} directory via {@code package.sh} / {@code package.bat}, which compile this
+ * file into {@code build/tools}.
  *
  * <pre>
  *   java -cp build/tools Packager [--version 1.2.0] [--types deb,rpm]
@@ -38,9 +42,10 @@ import java.util.zip.ZipFile;
  *
  * Default version: {@code PHANTOM_VERSION}, else {@code GITHUB_REF_NAME} without its leading "v", else
  * {@code mod_version} from {@code ../gradle.properties}. Default types: this platform's installers
- * (skipped with a warning when their build tool - WiX, rpmbuild - is missing); the app image and the
- * portable archive are always produced. The packaged image is smoke-tested by running its launcher
- * with {@code --version}, which verifies the bundled runtime, the classpath and every dependency jar.
+ * (skipped with a warning when their build tool - WiX, rpmbuild - is missing); the app image, the
+ * portable archive and the portable jar are always produced. The packaged image and the portable jar
+ * are smoke-tested by running them with {@code --version}, which verifies the classpath and every
+ * dependency jar (and, for the image, the bundled runtime).
  */
 public final class Packager {
     private static final String MAIN_CLASS = "phantom.launcher.LauncherApp";
@@ -159,6 +164,21 @@ public final class Packager {
 
         // 3. Portable archive of the image (no installer needed: unzip and run).
         writePortableArchive(image);
+
+        // 4. Cross-platform portable jar: launcher classes plus every dependency, merged into one file
+        //    that runs with `java -jar` wherever a Java 21+ is installed (any OS and CPU).
+        //    The mod jars are copied beside it as well: the launcher looks for a mod-jars/ folder next to
+        //    its own jar, so "jar + folder" is a complete portable install.
+        buildPortableJar();
+        if (!bundled.isEmpty()) {
+            Path modJarsOut = dest.resolve("mod-jars");
+            Files.createDirectories(modJarsOut);
+            try (Stream<Path> jars = Files.list(modJars)) {
+                for (Path jar : jars.sorted().toList()) {
+                    Files.copy(jar, modJarsOut.resolve(jar.getFileName()), StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+        }
         summarize(image);
         return failures == 0 ? 0 : 1;
     }
@@ -516,6 +536,111 @@ public final class Packager {
             }
             System.out.println("WARNING: could not write the portable archive: " + e.getMessage());
         }
+    }
+
+    /**
+     * One self-contained jar for {@code java -jar}: the launcher classes with the contents of every
+     * {@code lib/} jar merged in (signatures and module descriptors dropped, service files concatenated).
+     */
+    private void buildPortableJar() throws IOException, InterruptedException {
+        Path target = dest.resolve("phantom-launcher-" + version + ".jar");
+        Map<String, byte[]> services = new LinkedHashMap<>();
+        Manifest manifest = new Manifest();
+        Attributes attributes = manifest.getMainAttributes();
+        attributes.put(Attributes.Name.MANIFEST_VERSION, "1.0");
+        attributes.put(Attributes.Name.MAIN_CLASS, MAIN_CLASS);
+        attributes.put(Attributes.Name.IMPLEMENTATION_TITLE, "Phantom Client Launcher");
+        attributes.put(Attributes.Name.IMPLEMENTATION_VERSION, version);
+        try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(target), manifest)) {
+            Set<String> written = new HashSet<>();
+            List<Path> sources = new ArrayList<>();
+            sources.add(classes);
+            try (Stream<Path> libs = Files.list(base.resolve("lib"))) {
+                sources.addAll(libs.filter(p -> p.toString().endsWith(".jar")).sorted().toList());
+            }
+            for (Path source : sources) {
+                if (Files.isDirectory(source)) {
+                    try (Stream<Path> files = Files.walk(source)) {
+                        for (Path file : files.filter(Files::isRegularFile).sorted().toList()) {
+                            String entry = source.relativize(file).toString().replace(File.separatorChar, '/');
+                            writeJarEntry(jar, entry, Files.readAllBytes(file), written, services);
+                        }
+                    }
+                    continue;
+                }
+                try (ZipFile zip = new ZipFile(source.toFile())) {
+                    for (ZipEntry entry : zip.stream().sorted(Comparator.comparing(ZipEntry::getName)).toList()) {
+                        if (entry.isDirectory()) {
+                            continue;
+                        }
+                        try (InputStream stream = zip.getInputStream(entry)) {
+                            writeJarEntry(jar, entry.getName(), stream.readAllBytes(), written, services);
+                        }
+                    }
+                }
+            }
+            for (Map.Entry<String, byte[]> service : services.entrySet()) {
+                putEntry(jar, service.getKey(), service.getValue());
+            }
+        }
+        System.out.println("Portable jar: " + target + " (" + Files.size(target) / 1024 + " KB)");
+
+        // Verify it the same way as the image: java -jar <portable> --version must exit 0.
+        Path java = javaHome.resolve("bin").resolve(WINDOWS ? "java.exe" : "java");
+        System.out.println("==> " + java + " -jar " + target.getFileName() + " --version");
+        Process process = new ProcessBuilder(java.toString(), "-jar", target.toString(), "--version")
+                .redirectErrorStream(true).start();
+        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip();
+        if (!process.waitFor(2, TimeUnit.MINUTES)) {
+            process.destroyForcibly();
+            process.waitFor();
+        }
+        if (!output.isEmpty()) {
+            System.out.println(output.indent(4).stripTrailing());
+        }
+        if (process.exitValue() != 0) {
+            throw new IOException("portable jar --version exited with status " + process.exitValue()
+                    + "; see its output above");
+        }
+    }
+
+    private static void writeJarEntry(JarOutputStream jar, String entry, byte[] content, Set<String> written,
+                                      Map<String, byte[]> services) throws IOException {
+        String lower = entry.toLowerCase(Locale.ROOT);
+        if (lower.equals("meta-inf/manifest.mf") || lower.endsWith("module-info.class")
+                || (lower.startsWith("meta-inf/") && (lower.endsWith(".sf") || lower.endsWith(".dsa")
+                        || lower.endsWith(".rsa") || lower.endsWith(".ec")))) {
+            return;
+        }
+        // Service registrations from several jars are concatenated (not last-wins), so they are collected
+        // first and written once at the end.
+        if (lower.startsWith("meta-inf/services/") && !lower.substring("meta-inf/services/".length()).contains("/")) {
+            byte[] existing = services.get(entry);
+            if (existing != null && existing.length > 0) {
+                ByteArrayOutputStream merged = new ByteArrayOutputStream();
+                merged.write(existing);
+                if (existing[existing.length - 1] != '\n') {
+                    merged.write('\n');
+                }
+                merged.write(content);
+                content = merged.toByteArray();
+            }
+            services.put(entry, content);
+            return;
+        }
+        if (written.contains(entry)) {
+            return;
+        }
+        written.add(entry);
+        putEntry(jar, entry, content);
+    }
+
+    private static void putEntry(JarOutputStream jar, String entry, byte[] content) throws IOException {
+        JarEntry je = new JarEntry(entry);
+        je.setTime(FIXED_TIME.toEpochMilli());
+        jar.putNextEntry(je);
+        jar.write(content);
+        jar.closeEntry();
     }
 
     private void summarize(Path image) throws IOException {
