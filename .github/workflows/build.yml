@@ -143,6 +143,7 @@ jobs:
         with:
           pattern: phantom-mod-jars
           path: mods-dist
+          merge-multiple: true
       - name: Collect the Fabric and Forge jars built above
         uses: actions/download-artifact@v4
         with:

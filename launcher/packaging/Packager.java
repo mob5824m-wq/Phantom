@@ -375,7 +375,7 @@ public final class Packager {
         System.out.println("Built " + target.getFileName() + " (" + Files.size(target) / 1024 + " KB) from " + classes);
     }
 
-    /** One jar per loader, chosen exactly like the launchers choose: by the metadata and classes inside it. */
+    /** One jar per loader (any depth under the given folders), chosen like the launchers choose: by the metadata and classes inside it. */
     private Map<String, Path> collectModJars(Path into) throws IOException {
         List<Path> dirs = modJarDirs.isEmpty()
                 ? List.of(base.resolve("../build/libs"), base.resolve("../fabric/build/libs"), base.resolve("../forge/build/libs"))
@@ -385,7 +385,7 @@ public final class Packager {
             if (!Files.isDirectory(dir)) {
                 continue;
             }
-            try (Stream<Path> jars = Files.list(dir)) {
+            try (Stream<Path> jars = Files.walk(dir)) { // recursive: sub-folders are fine too
                 for (Path jar : jars.filter(Files::isRegularFile)
                         .filter(p -> p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar"))
                         .sorted(Comparator.comparing(Path::getFileName).reversed()).toList()) {
