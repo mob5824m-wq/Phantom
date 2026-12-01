@@ -92,6 +92,10 @@ build_jar() {
 
 build_jar "NeoForge" "$GRADLEW" build
 build_jar "Fabric" "$GRADLEW" -p fabric build
+# Free idle Gradle 8 daemons before a first-time Forge decompile (which runs Gradle 9 + Mavenizer).
+if ! ls "$ROOT"/forge/build/libs/phantom-forge-*.jar >/dev/null 2>&1; then
+  (cd "$ROOT" && "$GRADLEW" --stop >/dev/null 2>&1) || true
+fi
 build_jar "Forge" "$FORGE_GRADLEW" -p forge build
 
 echo "Mod jars (when built): build/libs/, fabric/build/libs/, forge/build/libs/"

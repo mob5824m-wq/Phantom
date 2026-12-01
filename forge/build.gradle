@@ -1,6 +1,96 @@
 plugins {
     id 'java'
-    id 'net.minecraftforge.gradle' version '7.0.3'
+    id 'net.minecraftforge.gradle' version '[7.0.19,8)'
+}
+
+// Heal any truncated/corrupted JDK archives left in ForgeGradle's Mavenizer Disco cache by an
+// interrupted download (Disco checks archive.exists() before re-downloading, so a partial file
+// otherwise fails with "Unexpected end of ZLIB input stream" on every subsequent run).
+def cleanCorruptMavenizerJdkCache = { File cacheDir ->
+    if (!cacheDir.isDirectory()) return
+    def hasJavac = { File dir ->
+        new File(dir, 'bin/javac').isFile() ||
+            new File(dir, 'bin/javac.exe').isFile() ||
+            new File(dir, 'Contents/Home/bin/javac').isFile()
+    }
+    cacheDir.listFiles()?.each { File f ->
+        if (!f.isFile()) return
+        def name = f.name
+        def lower = name.toLowerCase(java.util.Locale.ROOT)
+        def isGzip = lower.endsWith('.tar.gz') || lower.endsWith('.tgz')
+        def isZip = lower.endsWith('.zip')
+        if (!isGzip && !isZip) return
+
+        def stem = lower.endsWith('.tar.gz')
+            ? name.substring(0, name.length() - 7)
+            : name.substring(0, name.lastIndexOf('.'))
+        def extracted = new File(cacheDir, stem)
+        if (extracted.isDirectory() && hasJavac(extracted)) return
+
+        boolean valid = f.length() > 0
+        if (valid) {
+            try {
+                if (isGzip) {
+                    new java.io.FileInputStream(f).withCloseable { raw ->
+                        new java.util.zip.GZIPInputStream(raw).withCloseable { gz ->
+                            byte[] buf = new byte[65536]
+                            while (gz.read(buf) != -1) { /* drain stream to verify GZIP trailer */ }
+                        }
+                    }
+                } else {
+                    new java.util.zip.ZipFile(f).withCloseable { zip ->
+                        def entries = zip.entries()
+                        byte[] buf = new byte[65536]
+                        while (entries.hasMoreElements()) {
+                            def entry = entries.nextElement()
+                            if (!entry.isDirectory()) {
+                                zip.getInputStream(entry).withCloseable { ins ->
+                                    while (ins.read(buf) != -1) { /* verify entry CRC */ }
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+                valid = false
+            }
+        }
+        if (!valid) {
+            logger.lifecycle("Removing corrupted Mavenizer JDK archive: ${f}")
+            delete(f)
+            if (extracted.isDirectory() && !hasJavac(extracted)) {
+                delete(extracted)
+            }
+        }
+    }
+    def reservedDirs = ['maven', 'forge', 'minecraft_tasks', 'mcp', 'local', 'jdks'] as Set
+    cacheDir.listFiles()?.each { File d ->
+        if (d.isDirectory() && !(d.name in reservedDirs) && !hasJavac(d)) {
+            def children = d.list()
+            if (children != null && children.length == 0) {
+                delete(d)
+            }
+        }
+    }
+}
+cleanCorruptMavenizerJdkCache(
+    new File(gradle.gradleUserHomeDir, 'caches/minecraftforge/forgegradle/mavenizer/caches')
+)
+
+// Minecraft Mavenizer needs a full JDK 8 (for InstallerTools/AccessTransformers/Renamer) and JDK 21
+// (to recompile Minecraft 1.21.1). Provisioning both via Gradle's Foojay toolchain service up front
+// installs Temurin/Zulu atomically into ~/.gradle/jdks (with .ready markers), where Mavenizer's
+// GradleLocator finds them directly without falling back to Mavenizer's own Disco downloader.
+if (!gradle.startParameter.offline) {
+    [8, 21].each { int ver ->
+        try {
+            javaToolchains.compilerFor {
+                languageVersion = JavaLanguageVersion.of(ver)
+            }.get()
+        } catch (Exception e) {
+            logger.warn("Could not pre-provision JDK ${ver} via Gradle toolchains (${e.message}); Mavenizer will locate or download it.")
+        }
+    }
 }
 
 def sharedProperties = new Properties()

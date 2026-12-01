@@ -88,6 +88,7 @@ if not exist gradlew.bat (
 )
 call :buildjar "NeoForge" "gradlew.bat" "build"
 call :buildjar "Fabric" "gradlew.bat" "-p fabric build"
+if not exist "forge\build\libs\phantom-forge-*.jar" call gradlew.bat --stop >nul 2>nul
 call :buildjar "Forge" "forge\gradlew.bat" "-p forge build"
 popd
 echo Mod jars (when built): build\libs\, fabric\build\libs\, forge\build\libs\
