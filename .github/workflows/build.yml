@@ -30,6 +30,12 @@ jobs:
       - name: Build launcher
         run: bash launcher/build.sh
 
+      - name: Test loader launch arguments
+        run: |
+          javac --release 21 -cp launcher/build/classes -d launcher/build/classes launcher/test/*.java
+          java -cp launcher/build/classes phantom.launcher.FabricLaunchModsTest
+          java -cp launcher/build/classes phantom.launcher.ForgeLaunchModsTest
+
       - name: Upload mod jars
         uses: actions/upload-artifact@v4
         with:
@@ -42,4 +48,38 @@ jobs:
         with:
           name: phantom-launcher-classes
           path: launcher/build/classes
+          if-no-files-found: error
+
+  fabric:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v3
+      - name: Build Fabric mod
+        run: bash gradlew -p fabric build --no-daemon --console=plain
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phantom-fabric-1.21.1
+          path: fabric/build/libs/phantom-fabric-1.21.1-*.jar
+          if-no-files-found: error
+
+  forge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v3
+      - name: Build Forge mod
+        run: bash gradlew -p forge build --no-daemon --console=plain
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phantom-forge-1.21.1
+          path: forge/build/libs/phantom-forge-1.21.1-*.jar
           if-no-files-found: error

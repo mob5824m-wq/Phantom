@@ -1,12 +1,12 @@
 package com.phantom.client.module.modules.movement;
 
+import com.phantom.client.event.events.MovementInputUpdateEvent;
 import com.phantom.client.module.Category;
 import com.phantom.client.module.Module;
 import com.phantom.client.module.settings.BooleanSetting;
 import com.phantom.client.util.Mc;
 import net.minecraft.client.player.Input;
 import net.minecraft.client.player.LocalPlayer;
-import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 
 /** Continuously marks the local player as sprinting while movement keys are held. */
 public final class Sprint extends Module {

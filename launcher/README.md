@@ -149,3 +149,15 @@ The Launch tab always shows hints. Common fixes:
 * Allocate 4–8 GB for modded Minecraft, and close other memory-heavy applications.
 * Failed downloads are safe to retry; complete files are reused after SHA-1 verification.
 * For crashes, use Logs → **Copy Diagnostics** (token redacted) or open the newest report there.
+
+### Load Phantom automatically on Fabric 1.21.1
+
+1. Build the Fabric artifact from the project root with `bash gradlew -p fabric build` (JDK 21).
+2. In the launcher, select Minecraft **1.21.1**, choose **Fabric**, and enable **Auto-install on launch**, or select an existing Fabric 1.21.1 profile.
+3. Launch. When the launcher is run from the checkout it finds the JAR in `fabric/build/libs/`; otherwise point **Built jar** at the remapped `phantom-fabric-1.21.1-*.jar`. You do not need to click **Install / Update**.
+
+The launcher passes the JAR to Fabric Loader for that launch only; it does not copy it into or remove anything from `mods/`. It reuses any existing Fabric Phantom or Fabric API JAR in `mods/`, and downloads the pinned Fabric API into the launcher cache if needed. If no compatible Phantom JAR is found, the console explains how to provide one and Fabric starts without Phantom. The launcher respects a disabled Phantom JAR and a manually configured `-Dfabric.addMods` takes precedence.
+
+### Launch Phantom on Forge 1.21.1
+
+Build the Forge artifact from the project root with `bash gradlew -p forge build`. Choose Minecraft **1.21.1** and **Forge** in the launcher; select **52.1.0 or newer in the 52.x series** if choosing a loader version manually. Enable **Auto-install on launch** to install Forge, or choose an existing Forge profile. Launch normally. The launcher finds the artifact in `forge/build/libs/` when run from the checkout; otherwise point **Built jar** at `phantom-forge-1.21.1-*.jar`. Forge discovers Phantom on the launch classpath. The launcher does not copy it into `mods/` or change any files there, and it respects existing enabled or disabled Forge Phantom JARs.

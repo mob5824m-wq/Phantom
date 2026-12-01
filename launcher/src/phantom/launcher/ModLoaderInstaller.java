@@ -4,8 +4,10 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -174,6 +176,9 @@ public final class ModLoaderInstaller {
                                   MinecraftInstall.Progress progress) throws IOException {
         String value = requested == null ? "" : requested.trim();
         if (!value.isBlank() && !value.equalsIgnoreCase("latest")) {
+            if (type == Type.FORGE && value.matches("\\d+\\.\\d+\\.\\d+")) {
+                return minecraftVersion + "-" + value;
+            }
             return value;
         }
         report(progress, 6, "Loader|Resolving " + type.display() + " version");
@@ -223,6 +228,11 @@ public final class ModLoaderInstaller {
             case FORGE -> command.addAll(List.of("--installClient", gameDir.toString()));
             case NEOFORGE -> command.addAll(List.of("--install-client", gameDir.toString()));
             default -> throw new IOException("No installer command for " + type.display() + ".");
+        }
+
+        throwIfCancelled(cancelled);
+        if (type == Type.FORGE || type == Type.NEOFORGE) {
+            ensureLauncherProfiles();
         }
 
         ProcessBuilder builder = new ProcessBuilder(command);
@@ -281,6 +291,20 @@ public final class ModLoaderInstaller {
         }
     }
 
+    private void ensureLauncherProfiles() throws IOException {
+        // Forge-family client installers expect Mojang's profile file, even when
+        // Phantom is the only launcher that has used this Minecraft directory.
+        Path profiles = gameDir.resolve("launcher_profiles.json");
+        try {
+            Files.writeString(profiles, "{\"profiles\":{},\"version\":3}\n", StandardOpenOption.CREATE_NEW,
+                    StandardOpenOption.WRITE);
+        } catch (FileAlreadyExistsException e) {
+            if (!Files.isRegularFile(profiles)) {
+                throw new IOException("Expected a launcher profiles file at " + profiles, e);
+            }
+        }
+    }
+
     private String findInstalled(Type type, String minecraftVersion, String loaderVersion) {
         Path versions = gameDir.resolve("versions");
         if (!Files.isDirectory(versions)) {
@@ -327,10 +351,25 @@ public final class ModLoaderInstaller {
                     && (loader.isBlank() || text.contains(loader));
             case NEOFORGE -> (text.contains("neoforge") || text.contains("neo-forge"))
                     && (loader.isBlank() || text.contains(loader));
-            case FORGE -> text.contains("forge") && !text.contains("neoforge")
-                    && (mc.isBlank() || text.contains(mc));
+            case FORGE -> text.contains("forge") && !text.contains("neoforge") && !text.contains("neo-forge")
+                    && (mc.isBlank() || text.contains(mc)) && matchesForgeVersion(json, id, mc, loader);
             case NONE -> false;
         };
+    }
+
+    private static boolean matchesForgeVersion(Map<String, Object> json, String id, String minecraft, String loader) {
+        if (loader.isBlank()) return true;
+        String shortVersion = loader.startsWith(minecraft + "-") ? loader.substring(minecraft.length() + 1) : loader;
+        if (id.equalsIgnoreCase(minecraft + "-forge-" + shortVersion)) return true;
+        String coordinate = "net.minecraftforge:forge:" + loader;
+        for (Object item : Json.array(json, "libraries")) {
+            if (item instanceof Map<?, ?> library && library.get("name") instanceof String name) {
+                if (name.equals(coordinate) || name.startsWith(coordinate + ":") || name.startsWith(coordinate + "@")) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static List<String> fabricLoaderVersions(String minecraftVersion) throws IOException {

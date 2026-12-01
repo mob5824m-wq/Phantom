@@ -1,12 +1,12 @@
 package com.phantom.client.module.modules.movement;
 
+import com.phantom.client.event.events.MovementInputUpdateEvent;
 import com.phantom.client.module.Category;
 import com.phantom.client.module.Module;
 import com.phantom.client.module.settings.NumberSetting;
 import com.phantom.client.util.Mc;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 
 /** Charges while grounded and converts the charge into a horizontal jump boost. */
 public final class LongJump extends Module {

@@ -13,17 +13,11 @@ import com.phantom.client.module.ModuleManager;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.Mod;
-import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
-import net.neoforged.neoforge.client.event.*;
-import net.neoforged.neoforge.common.NeoForge;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 
+
 /** Phantom Client entry point. */
-@Mod(PhantomClient.MOD_ID)
 public final class PhantomClient {
     public static final String MOD_ID = "phantom";
     public static final String NAME = "Phantom Client";
@@ -43,12 +37,10 @@ public final class PhantomClient {
     public static int hudEditorKey = GLFW.GLFW_KEY_RIGHT_SHIFT;
     public static int panicKey = GLFW.GLFW_KEY_INSERT;
 
-    public PhantomClient(IEventBus modBus) {
-        // Mod construction can happen before Minecraft (and its window) exists.
-        java.nio.file.Path gameDirectory = net.neoforged.fml.loading.FMLPaths.GAMEDIR.get();
-        Minecraft mc = Minecraft.getInstance();
-        if (mc != null && mc.gameDirectory != null) gameDirectory = mc.gameDirectory.toPath();
-        config = new ConfigManager(gameDirectory);
+    private PhantomClient() {}
+
+    public static void initialize(ConfigManager manager) {
+        config = manager;
         hud = new HudManager();
         notifications = new NotificationManager();
         clickGui = new ClickGuiScreen();
@@ -59,9 +51,6 @@ public final class PhantomClient {
         hudEditorKey = config.getHudEditorKey();
         panicKey = config.getPanicKey();
 
-        modBus.addListener(FMLClientSetupEvent.class, this::clientSetup);
-        NeoForge.EVENT_BUS.register(new EventBridge());
-
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             try { if (config != null) config.save(); }
             catch (Exception e) { LOGGER.warn("Could not save Phantom configuration on shutdown", e); }
@@ -69,10 +58,6 @@ public final class PhantomClient {
 
         LOGGER.info("{} {} loaded with {} modules", NAME, VERSION, MODULES.getModules().size());
         notifications.push("Phantom Client", "Loaded " + MODULES.getModules().size() + " modules", Category.MISC.color());
-    }
-
-    private void clientSetup(FMLClientSetupEvent event) {
-        event.enqueueWork(() -> LOGGER.info("Phantom client setup complete"));
     }
 
     public static ConfigManager config() { return config; }
@@ -89,62 +74,48 @@ public final class PhantomClient {
         if (config != null) config.saveSoon();
     }
 
-    /** Forwards NeoForge client events into Phantom's own event bus. */
-    public static final class EventBridge {
-        private float lastFrameTime = System.nanoTime();
+    public static final class ClientHooks {
+        private long lastFrameTime = System.nanoTime();
 
-        @SubscribeEvent
-        public void onFrame(RenderFrameEvent.Pre event) {
+        public void onFrame(DeltaTracker tracker) {
             long now = System.nanoTime();
             float delta = Math.min(0.1F, (now - lastFrameTime) / 1_000_000_000.0F);
             lastFrameTime = now;
             MODULES.onFrame(delta);
-            DeltaTracker tracker = event.getPartialTick();
             float partial = tracker != null ? tracker.getGameTimeDeltaPartialTick(true) : 0.0F;
             if (hud != null) hud.tick(delta, partial);
             if (notifications != null) notifications.tick(delta);
             if (clickGui != null) clickGui.tick(delta);
         }
 
-        @SubscribeEvent
-        public void onClientTick(ClientTickEvent.Pre event) {
+        public void onClientTick() {
             EVENTS.post(new TickEvent(TickEvent.Phase.PRE));
             MODULES.onTick(new TickEvent(TickEvent.Phase.PRE));
         }
 
-        @SubscribeEvent
-        public void onClientTickPost(ClientTickEvent.Post event) {
+        public void onClientTickPost() {
             EVENTS.post(new TickEvent(TickEvent.Phase.POST));
             if (Minecraft.getInstance().level == null && config != null) config.saveSoon();
         }
 
-        @SubscribeEvent
-        public void onRenderGui(RenderGuiEvent.Post event) {
-            GuiGraphics graphics = event.getGuiGraphics();
-            Render2DEvent render = new Render2DEvent(graphics, event.getPartialTick(),
+        public void onRenderGui(GuiGraphics graphics, DeltaTracker tracker) {
+            Render2DEvent render = new Render2DEvent(graphics, tracker,
                     (int) (Minecraft.getInstance().mouseHandler.xpos() / Math.max(1.0, Minecraft.getInstance().getWindow().getGuiScale())),
                     (int) (Minecraft.getInstance().mouseHandler.ypos() / Math.max(1.0, Minecraft.getInstance().getWindow().getGuiScale())));
             EVENTS.post(render);
             MODULES.onRender2D(render);
             if (notifications != null) notifications.render(graphics);
-            if (hud != null) hud.render(graphics, event.getPartialTick());
+            if (hud != null) hud.render(graphics, tracker);
         }
 
-        @SubscribeEvent
-        public void onRenderLevel(RenderLevelStageEvent event) {
-            if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
-            EVENTS.post(new Render3DEvent(event.getLevelRenderer(), event.getPoseStack(), event.getModelViewMatrix(),
-                    event.getProjectionMatrix(), event.getPartialTick(), event.getCamera(), event.getStage().toString()));
-            MODULES.onRender3D(new Render3DEvent(event.getLevelRenderer(), event.getPoseStack(), event.getModelViewMatrix(),
-                    event.getProjectionMatrix(), event.getPartialTick(), event.getCamera(), event.getStage().toString()),
-                    event.getPartialTick().getGameTimeDeltaPartialTick(true));
+        public void onRenderLevel(Render3DEvent event) {
+            EVENTS.post(event);
+            MODULES.onRender3D(event, event.partialTick());
         }
 
-        @SubscribeEvent
-        public void onKey(InputEvent.Key event) {
-            if (event.getAction() != GLFW.GLFW_PRESS) return;
+        public void onKey(int key, int action) {
+            if (action != GLFW.GLFW_PRESS) return;
             Minecraft mc = Minecraft.getInstance();
-            int key = event.getKey();
             if (key == panicKey) {
                 MODULES.disableAll();
                 if (notifications != null) notifications.push("Panic", "All modules disabled", Category.MISC.color());
@@ -160,53 +131,15 @@ public final class PhantomClient {
             // The HUD editor owns the keyboard while open (same rule as the ClickGUI).
             if (hud != null && HudManager.EDITING) return;
             if (clickGui != null && clickGui.handleExternalKey(key)) return;
-            EVENTS.post(event);
+            EVENTS.post(new KeyInputEvent(key, action));
             MODULES.onKey(key);
         }
 
-        @SubscribeEvent
-        public void onMouse(InputEvent.MouseButton event) {
-            if (event.getAction() == GLFW.GLFW_PRESS && hud != null) hud.registerClick(event.getButton());
-            EVENTS.post(event);
+        public void onMouse(int button, int action) {
+            if (action == GLFW.GLFW_PRESS && hud != null) hud.registerClick(button);
         }
 
-        @SubscribeEvent
-        public void onScroll(InputEvent.MouseScrollingEvent event) {
-            EVENTS.post(event);
-        }
-
-        @SubscribeEvent
-        public void onMovementInput(MovementInputUpdateEvent event) {
-            EVENTS.post(event);
-        }
-
-        @SubscribeEvent
-        public void onRenderLivingPre(RenderLivingEvent.Pre<?, ?> event) {
-            EVENTS.post(event);
-        }
-
-        @SubscribeEvent
-        public void onRenderLivingPost(RenderLivingEvent.Post<?, ?> event) {
-            EVENTS.post(event);
-        }
-
-        @SubscribeEvent
-        public void onNameTag(RenderNameTagEvent event) {
-            EVENTS.post(event);
-        }
-
-        @SubscribeEvent
-        public void onBlockOverlay(RenderBlockScreenEffectEvent event) {
-            EVENTS.post(event);
-        }
-
-        @SubscribeEvent
-        public void onChat(ClientChatReceivedEvent event) {
-            EVENTS.post(event);
-        }
-
-        @SubscribeEvent
-        public void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+        public void onLogout() {
             MODULES.disableUnsafe();
             if (config != null) config.save();
         }

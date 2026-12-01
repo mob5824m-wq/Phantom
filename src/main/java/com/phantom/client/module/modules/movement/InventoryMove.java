@@ -1,5 +1,6 @@
 package com.phantom.client.module.modules.movement;
 
+import com.phantom.client.event.events.MovementInputUpdateEvent;
 import com.phantom.client.module.Category;
 import com.phantom.client.module.Module;
 import com.phantom.client.module.settings.KeybindSetting;
@@ -8,7 +9,6 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.player.Input;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.game.ServerboundPlayerInputPacket;
-import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 import org.lwjgl.glfw.GLFW;
 
 /** Walks while an inventory/container screen is open by reading GLFW keys directly. */

@@ -1,6 +1,6 @@
 # Phantom Client
 
-A modular utility/PvP client for **Minecraft Java Edition 1.21.1** on **NeoForge**, with a custom ClickGUI, movable HUD, JSON profiles and a separate standalone launcher for Windows, macOS, Linux, and Debian.
+A modular utility/PvP client for **Minecraft Java Edition 1.21.1** on **NeoForge** (with experimental **Fabric** and **Forge** ports), with a custom ClickGUI, movable HUD, JSON profiles and a separate standalone launcher for Windows, macOS, Linux, and Debian.
 
 > Use only on servers that allow client modifications. Many server-side mechanics (reach, knockback, flight, block placement speed) are enforced by the server; Phantom implements the strongest legitimate client-side behaviour for those modules and documents the limits in code.
 
@@ -25,11 +25,35 @@ Run it with `./launcher/run.sh` (Linux/macOS/Debian) or `launcher\run.bat` (Wind
 
 Copy `build/libs/phantom-1.0.0.jar` into `.minecraft/mods` (or use the launcher's Install/Update button).
 
+### Fabric 1.21.1 (experimental)
+
+```bash
+bash gradlew -p fabric build
+bash gradlew -p fabric runClient
+```
+
+Use JDK 21 and Fabric Loader 0.16.10 or newer for **Minecraft 1.21.1**. The Phantom launcher automatically adds the compatible remapped Fabric build at launch; it looks in `mods/`, then at the **Built jar** setting, then in `fabric/build/libs/`. Fabric API is added from the launcher cache if it is not already installed. See the [launcher instructions](launcher/README.md) for details. For other launchers, copy the Fabric Phantom and Fabric API JARs into the instance's `mods/` folder instead.
+
+Fabric and NeoForge register the same modules through loader-specific input and rendering hooks. Fabric saves settings in `phantom-fabric/`, separate from NeoForge's `phantom/` settings.
+
+To smoke-test the port, open a local world with `runClient`, open the ClickGUI with Right Shift, toggle FullBright, try InventoryMove in a container, check ItemScroller and a name tag, then press Insert to disable all modules. Restart and check that Fabric saves its own settings without modifying the NeoForge profile.
+
+### Forge 1.21.1 (experimental)
+
+```bash
+bash gradlew -p forge build
+bash gradlew -p forge runClient
+```
+
+The Forge build targets **Forge 52.1.0 or newer in the 52.x series** on **Minecraft 1.21.1**, with JDK 21. The Phantom launcher adds the Forge JAR to the game classpath at startup, where Forge discovers it as a mod. It finds local builds in `forge/build/libs/`, or you can point **Built jar** at the artifact. There is no need to copy the JAR into `mods/` or click **Install / Update**. Forge does not require Fabric API.
+
+Forge uses the same module registry as NeoForge and Fabric and saves settings separately in `phantom-forge/`. For a local smoke test, open the ClickGUI with Right Shift, toggle a movement module, check a HUD element and a world overlay, and press Insert to disable all modules.
+
 ## Architecture
 
 | Area | Package | Purpose |
 | --- | --- | --- |
-| Entry/bridge | `com.phantom.client` | Mod initialisation and NeoForge → Phantom event bridge |
+| Entry/bridge | `com.phantom.client` | Mod initialisation and loader-specific event bridges |
 | Events | `com.phantom.client.event` | Lightweight typed event bus and cancellable events |
 | Modules | `com.phantom.client.module` | `Module` base class, categories, manager and five setting types |
 | Config | `com.phantom.client.config` | JSON profiles, module state, HUD layout, GUI state |

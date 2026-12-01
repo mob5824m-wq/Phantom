@@ -165,7 +165,7 @@ public final class MinecraftInstall {
             }
             Map<String, Object> assetIndex = Json.object(merged, "assetIndex");
             String assetId = Json.string(assetIndex, "id", Json.string(merged, "assets", "1.21"));
-            return new ResolvedVersion(id, merged, mainClass, clientJar, client, assetId);
+            return new ResolvedVersion(id, parent == null ? id : parent.minecraftVersion, merged, mainClass, clientJar, client, assetId);
         } finally {
             visiting.remove(id);
         }
@@ -181,6 +181,12 @@ public final class MinecraftInstall {
      * but launches with the Java runtime selected in the launcher. */
     public Preparation prepare(ResolvedVersion version, AuthResult session, int ramMb, String extraJvmArgs,
                                Progress progress, BooleanSupplier cancelled, String selectedJava) throws IOException {
+        return prepare(version, session, ramMb, extraJvmArgs, progress, cancelled, selectedJava, List.of(), List.of());
+    }
+
+    public Preparation prepare(ResolvedVersion version, AuthResult session, int ramMb, String extraJvmArgs,
+                               Progress progress, BooleanSupplier cancelled, String selectedJava,
+                               List<String> managedJvmArgs, List<Path> launchMods) throws IOException {
         if (session == null || session.accessToken.isBlank()) {
             throw new IOException("Not signed in. Use Account -> Sign in with Microsoft.");
         }
@@ -285,6 +291,7 @@ public final class MinecraftInstall {
                     "Extracting|Native libraries " + extracted + "/" + nativeJars.size());
         }
 
+        classpath.addAll(launchMods);
         Map<String, String> placeholders = placeholders(version, session, gameDir, assetsDir,
                 nativesDir, classpath, assetId, ramMb);
         List<String> jvm = new ArrayList<>();
@@ -297,6 +304,7 @@ public final class MinecraftInstall {
                 ? version.json.get("jvmArguments") : versionJsonValue(version.json, "arguments", "jvm"),
                 placeholders);
         jvm.addAll(versionJvm);
+        jvm.addAll(managedJvmArgs);
         boolean hasLibraryPath = jvm.stream().anyMatch(arg ->
                 arg.startsWith("-Djava.library.path=") || arg.equals("--library-path"));
         boolean hasClasspath = jvm.stream().anyMatch(arg ->
@@ -919,6 +927,7 @@ public final class MinecraftInstall {
 
         public VersionEntry(String id, Path json, boolean installed) {
             this.id = id;
+            this.minecraftVersion = minecraftVersion;
             this.json = json;
             this.installed = installed;
         }
@@ -958,11 +967,12 @@ public final class MinecraftInstall {
         public final String id;
         public final Map<String, Object> json;
         public final String mainClass;
+        public final String minecraftVersion;
         public final Path clientJar;
         public final Map<String, Object> clientDownload;
         public final String assetId;
 
-        public ResolvedVersion(String id, Map<String, Object> json, String mainClass, Path clientJar,
+        public ResolvedVersion(String id, String minecraftVersion, Map<String, Object> json, String mainClass, Path clientJar,
                                Map<String, Object> clientDownload, String assetId) {
             this.id = id;
             this.json = json;

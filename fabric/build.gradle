@@ -1,0 +1,32 @@
+plugins {
+    id 'fabric-loom' version '1.10.5'
+}
+
+def sharedProperties = new Properties()
+file('../gradle.properties').withInputStream { sharedProperties.load(it) }
+version = sharedProperties.getProperty('mod_version')
+group = sharedProperties.getProperty('mod_group_id')
+base.archivesName = 'phantom-fabric-1.21.1'
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+repositories {
+    maven { url = 'https://maven.fabricmc.net/' }
+    mavenCentral()
+}
+
+dependencies {
+    minecraft 'com.mojang:minecraft:1.21.1'
+    mappings loom.officialMojangMappings()
+    modImplementation 'net.fabricmc:fabric-loader:0.16.10'
+    modImplementation 'net.fabricmc.fabric-api:fabric-api:0.116.1+1.21.1'
+}
+
+sourceSets.main.java.srcDir '../src/main/java'
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') { expand(version: project.version) }
+    from('../src/main/resources') { include 'phantom.mixins.json' }
+}

@@ -1,5 +1,6 @@
 package com.phantom.client.module.modules.render;
 
+import com.phantom.client.event.events.LivingRenderEvent;
 import com.phantom.client.event.events.Render2DEvent;
 import com.phantom.client.event.events.Render3DEvent;
 import com.phantom.client.module.Category;
@@ -14,7 +15,6 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.RenderLivingEvent;
 import org.joml.Matrix4f;
 
 import java.util.Collections;
@@ -23,7 +23,7 @@ import java.util.Set;
 
 /**
  * Replaces or supplements the vanilla living-entity model with a projected HUD
- * silhouette. "Chams" cancels RenderLivingEvent.Pre so the body is replaced;
+ * silhouette. "Chams" cancels LivingRenderEvent so the body is replaced;
  * "Outline" leaves vanilla rendering untouched. Cancellation is only ever
  * applied while this module is enabled, and listeners are removed by
  * {@link Module#setEnabled(boolean)} on disable, so body rendering is restored
@@ -47,15 +47,15 @@ public final class Chams extends Module {
 
     public Chams() {
         super("Chams", "Projected silhouettes for living entities", Category.RENDER);
-        listen(RenderLivingEvent.Pre.class, event -> onLivingPre((RenderLivingEvent.Pre<?, ?>) event));
+        listen(LivingRenderEvent.class, this::onLivingPre);
     }
 
-    private void onLivingPre(RenderLivingEvent.Pre<?, ?> event) {
+    private void onLivingPre(LivingRenderEvent event) {
         if (event == null) return;
         Entity entity = event.getEntity();
         if (!accept(entity)) return;
         highlighted.add(entity);
-        if ("Chams".equals(mode.getValue())) event.setCanceled(true);
+        if ("Chams".equals(mode.getValue())) event.setCancelled(true);
     }
 
     private boolean accept(Entity entity) {

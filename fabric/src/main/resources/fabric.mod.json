@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "phantom",
+  "version": "${version}",
+  "name": "Phantom Client",
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "client": ["com.phantom.client.FabricClient"] },
+  "mixins": ["phantom.mixins.json", "phantom.fabric.mixins.json"],
+  "depends": {
+    "minecraft": "1.21.1",
+    "java": ">=21",
+    "fabricloader": ">=0.16.10",
+    "fabric-api": ">=0.116.1"
+  }
+}

@@ -1,5 +1,6 @@
 package com.phantom.client.module.modules.world;
 
+import com.phantom.client.event.events.ScreenOverlayEvent;
 import com.phantom.client.module.Category;
 import com.phantom.client.module.Module;
 import com.phantom.client.module.settings.BooleanSetting;
@@ -9,7 +10,6 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Blocks;
-import net.neoforged.neoforge.client.event.RenderBlockScreenEffectEvent;
 
 /** Extinguishes the player and nearby fire blocks, and suppresses the fire overlay. */
 public final class AntiFire extends Module {
@@ -23,7 +23,7 @@ public final class AntiFire extends Module {
 
     public AntiFire() {
         super("Anti Fire", "Prevents fire damage and hides the fire overlay", Category.WORLD);
-        listen(RenderBlockScreenEffectEvent.class, this::onOverlay);
+        listen(ScreenOverlayEvent.class, this::onOverlay);
     }
 
     @Override
@@ -53,9 +53,9 @@ public final class AntiFire extends Module {
         return level.getBlockState(pos).is(Blocks.FIRE) || level.getBlockState(pos).is(Blocks.SOUL_FIRE);
     }
 
-    private void onOverlay(RenderBlockScreenEffectEvent event) {
-        if (hideOverlay.getValue() && event != null && event.getOverlayType() == RenderBlockScreenEffectEvent.OverlayType.FIRE) {
-            event.setCanceled(true);
+    private void onOverlay(ScreenOverlayEvent event) {
+        if (hideOverlay.getValue() && event != null && event.getOverlayType() == ScreenOverlayEvent.OverlayType.FIRE) {
+            event.setCancelled(true);
         }
     }
 }

@@ -50,7 +50,11 @@ public final class ConfigManager {
     private boolean loading;
 
     public ConfigManager(Path gameDirectory) {
-        this.directory = gameDirectory.resolve("phantom");
+        this(gameDirectory, "phantom");
+    }
+
+    public ConfigManager(Path gameDirectory, String directoryName) {
+        this.directory = gameDirectory.resolve(directoryName);
         this.profilesDirectory = directory.resolve("profiles");
         try {
             Files.createDirectories(profilesDirectory);

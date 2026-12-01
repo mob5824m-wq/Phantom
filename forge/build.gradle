@@ -1,0 +1,52 @@
+plugins {
+    id 'java'
+    id 'net.minecraftforge.gradle' version '7.0.3'
+}
+
+def sharedProperties = new Properties()
+file('../gradle.properties').withInputStream { sharedProperties.load(it) }
+def mcVersion = '1.21.1'
+def forgeVersion = '52.1.0'
+version = sharedProperties.getProperty('mod_version')
+group = sharedProperties.getProperty('mod_group_id')
+base.archivesName = "phantom-forge-${mcVersion}"
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+sourceSets.main.java.srcDir '../src/main/java'
+
+minecraft {
+    mappings channel: 'official', version: mcVersion
+    runs {
+        register('client') {
+            workingDir = layout.projectDirectory.dir('run')
+            args '--mixin.config=phantom.mixins.json'
+        }
+    }
+}
+
+repositories {
+    minecraft.mavenizer(it)
+    maven fg.forgeMaven
+    maven fg.minecraftLibsMaven
+    mavenCentral()
+}
+
+dependencies {
+    implementation minecraft.dependency("net.minecraftforge:forge:${mcVersion}-${forgeVersion}")
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+processResources {
+    def metadata = [version: project.version, minecraft: mcVersion, forge: forgeVersion]
+    inputs.properties metadata
+    filesMatching('META-INF/mods.toml') { expand(metadata) }
+    from('../src/main/resources') { include 'phantom.mixins.json' }
+}
+
+// This Forge line uses official names at runtime, so shared mixins need no SRG refmap.
+tasks.named('jar', Jar) {
+    manifest.attributes('MixinConfigs': 'phantom.mixins.json')
+}

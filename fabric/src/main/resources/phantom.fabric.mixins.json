@@ -1,0 +1,19 @@
+{
+  "required": true,
+  "package": "com.phantom.client.mixin.fabric",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "KeyboardHandlerMixin",
+    "MouseHandlerMixin",
+    "GameRendererMixin",
+    "LocalPlayerMixin",
+    "InteractionMixin",
+    "LivingEntityRendererMixin",
+    "EntityRendererMixin",
+    "ScreenEffectRendererMixin",
+    "ChatComponentMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

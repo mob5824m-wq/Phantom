@@ -17,7 +17,10 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.common.Tags;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.block.Block;
 import org.joml.Matrix4f;
 
 import java.util.ArrayList;
@@ -25,6 +28,8 @@ import java.util.List;
 
 /** Highlights ore blocks through walls and optionally forces full brightness. */
 public final class XRay extends Module {
+    private static final TagKey<Block> COMMON_ORES = TagKey.create(Registries.BLOCK,
+            ResourceLocation.fromNamespaceAndPath("c", "ores"));
     private final BooleanSetting fullbright = bool("Fullbright", true, "Temporarily raise the gamma setting");
     private final BooleanSetting corners = bool("Corners", false, "Draw corner accents");
     private final ModeSetting detection = mode("Detection", "Tags + Names",
@@ -108,7 +113,7 @@ public final class XRay extends Module {
     private boolean isOre(BlockState state) {
         if (state == null || state.isAir()) return false;
         String selected = detection.getValue();
-        boolean byTag = state.is(Tags.Blocks.ORES)
+        boolean byTag = state.is(COMMON_ORES)
                 || state.is(BlockTags.COAL_ORES) || state.is(BlockTags.IRON_ORES)
                 || state.is(BlockTags.COPPER_ORES) || state.is(BlockTags.GOLD_ORES)
                 || state.is(BlockTags.DIAMOND_ORES) || state.is(BlockTags.EMERALD_ORES)
