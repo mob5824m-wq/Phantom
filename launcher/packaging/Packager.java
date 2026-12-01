@@ -323,10 +323,12 @@ public final class Packager {
 
     private String resolveVersion() throws IOException {
         String candidate = System.getenv("PHANTOM_VERSION");
-        if (candidate == null || candidate.isBlank()) {
-            candidate = System.getenv("GITHUB_REF_NAME");
+        if (numericVersion(candidate) == null) {
+            // A ref name is a version only for tags (v1.2.3); on branch and pull-request refs it is a name.
+            String ref = System.getenv("GITHUB_REF_NAME");
+            candidate = ref != null && ref.trim().matches("^[vV]\\d+(?:\\.\\d+){0,3}$") ? ref.trim() : null;
         }
-        if ((candidate == null || candidate.isBlank()) && Files.isRegularFile(base.resolve("../gradle.properties"))) {
+        if (numericVersion(candidate) == null && Files.isRegularFile(base.resolve("../gradle.properties"))) {
             Matcher matcher = MOD_VERSION.matcher(Files.readString(base.resolve("../gradle.properties"), StandardCharsets.UTF_8));
             candidate = matcher.find() ? matcher.group(1) : null;
         }
