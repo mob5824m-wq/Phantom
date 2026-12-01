@@ -131,10 +131,28 @@ public final class MinecraftInstall {
 
     /** Loads a version (and its inheritsFrom chain) with merged libraries and arguments. */
     public ResolvedVersion resolveVersion(String id, Progress progress) throws IOException {
-        return resolveVersion(id, progress, new HashSet<>());
+        return resolveVersion(id, progress, new HashSet<>(), true);
     }
 
-    private ResolvedVersion resolveVersion(String id, Progress progress, Set<String> visiting) throws IOException {
+    /**
+     * Resolves a version using only files already present in the game directory, never downloading.
+     * Returns null when the profile (or any parent it inherits from) is not installed locally yet.
+     * Used by the UI to preview the active sandbox without triggering network access.
+     */
+    public ResolvedVersion resolveVersionLocal(String id) {
+        if (id == null || id.isBlank() || !SAFE_ID.matcher(id).matches()
+                || !Files.isRegularFile(versionJsonPath(id))) {
+            return null;
+        }
+        try {
+            return resolveVersion(id, null, new HashSet<>(), false);
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    private ResolvedVersion resolveVersion(String id, Progress progress, Set<String> visiting,
+                                           boolean allowDownload) throws IOException {
         if (id == null || id.isBlank() || !SAFE_ID.matcher(id).matches()) {
             throw new IOException("Invalid version id: " + id);
         }
@@ -142,11 +160,11 @@ public final class MinecraftInstall {
             throw new IOException("Circular version inheritance at " + id);
         }
         try {
-            Map<String, Object> json = loadVersionJson(id, progress);
+            Map<String, Object> json = loadVersionJson(id, progress, allowDownload);
             String parentId = Json.string(json, "inheritsFrom", "");
             ResolvedVersion parent = null;
             if (!parentId.isBlank()) {
-                parent = resolveVersion(parentId, progress, visiting);
+                parent = resolveVersion(parentId, progress, visiting, allowDownload);
             }
             Map<String, Object> merged = merge(parent == null ? null : parent.json, json);
             String mainClass = Json.string(merged, "mainClass", "");
@@ -156,16 +174,27 @@ public final class MinecraftInstall {
             Map<String, Object> downloads = Json.object(merged, "downloads");
             Map<String, Object> client = Json.object(downloads, "client");
             Path clientJar = versionJsonPath(id).resolveSibling(id + ".jar");
-            if (parent != null && Files.isRegularFile(parent.clientJar)) {
-                // NeoForge versions inherit the vanilla client instead of shipping their own.
+            Path inheritedClientJar = null;
+            if (parent != null) {
+                // Loader profiles inherit the vanilla client instead of shipping their own.
                 Map<String, Object> childDownloads = Json.object(json, "downloads");
                 if (Json.object(childDownloads, "client") == null) {
-                    clientJar = parent.clientJar;
+                    if (namesVersionJar(merged)) {
+                        // BootstrapLauncher-era profiles (NeoForge up to 21.1.x, Forge 1.17-1.20.x)
+                        // keep the raw vanilla jar out of the module layer with
+                        // -DignoreList=...,${version_name}.jar. That only matches when the jar on the
+                        // classpath is named after the launched version, like the official launcher
+                        // does. Keep the version-local path and stage the vanilla jar into it.
+                        inheritedClientJar = parent.clientJar;
+                    } else if (Files.isRegularFile(parent.clientJar)) {
+                        clientJar = parent.clientJar;
+                    }
                 }
             }
             Map<String, Object> assetIndex = Json.object(merged, "assetIndex");
             String assetId = Json.string(assetIndex, "id", Json.string(merged, "assets", "1.21"));
-            return new ResolvedVersion(id, parent == null ? id : parent.minecraftVersion, merged, mainClass, clientJar, client, assetId);
+            return new ResolvedVersion(id, parent == null ? id : parent.minecraftVersion, merged, mainClass,
+                    clientJar, client, assetId, inheritedClientJar);
         } finally {
             visiting.remove(id);
         }
@@ -187,15 +216,33 @@ public final class MinecraftInstall {
     public Preparation prepare(ResolvedVersion version, AuthResult session, int ramMb, String extraJvmArgs,
                                Progress progress, BooleanSupplier cancelled, String selectedJava,
                                List<String> managedJvmArgs, List<Path> launchMods) throws IOException {
+        return prepare(version, session, ramMb, extraJvmArgs, progress, cancelled, selectedJava,
+                managedJvmArgs, launchMods, null);
+    }
+
+    /**
+     * Same as the nine-argument {@code prepare}, but runs the game in {@code runDir} (a per-version,
+     * per-loader sandbox) instead of the base game directory. Versions, libraries, assets and natives
+     * are still resolved from the base directory; only {@code --gameDir} and the working directory
+     * move, which isolates mods, config, saves and options between instances.
+     */
+    public Preparation prepare(ResolvedVersion version, AuthResult session, int ramMb, String extraJvmArgs,
+                               Progress progress, BooleanSupplier cancelled, String selectedJava,
+                               List<String> managedJvmArgs, List<Path> launchMods, Path runDir) throws IOException {
         if (session == null || session.accessToken.isBlank()) {
             throw new IOException("Not signed in. Use Account -> Sign in with Microsoft.");
         }
+        Path run = runDir == null ? gameDir : runDir.toAbsolutePath().normalize();
         Path clientJar = version.clientJar;
         LinkedHashMap<Path, DownloadCoordinator.Task> downloads = new LinkedHashMap<>();
         LinkedHashSet<Path> classpath = new LinkedHashSet<>();
         classpath.add(clientJar.toAbsolutePath().normalize());
         Path nativesDir = gameDir.resolve("versions").resolve(version.id).resolve("natives-" + version.id);
         List<Path> nativeJars = new ArrayList<>();
+
+        if (version.inheritedClientJar != null) {
+            stageInheritedClientJar(version, progress, cancelled);
+        }
 
         if (!Files.isRegularFile(clientJar)) {
             if (version.clientDownload == null || Json.string(version.clientDownload, "url", "").isBlank()) {
@@ -292,7 +339,7 @@ public final class MinecraftInstall {
         }
 
         classpath.addAll(launchMods);
-        Map<String, String> placeholders = placeholders(version, session, gameDir, assetsDir,
+        Map<String, String> placeholders = placeholders(version, session, gameDir, run, assetsDir,
                 nativesDir, classpath, assetId, ramMb);
         List<String> jvm = new ArrayList<>();
         jvm.add("-Xmx" + clampRam(ramMb) + "M");
@@ -334,12 +381,56 @@ public final class MinecraftInstall {
         command.add(version.mainClass);
         command.addAll(gameArgs);
         report(progress, 99, "Starting|Game process");
-        return new Preparation(version.id, command, gameDir, redact(command));
+        return new Preparation(version.id, command, run, redact(command));
     }
 
-    private Map<String, Object> loadVersionJson(String id, Progress progress) throws IOException {
+    /**
+     * Copies the inherited vanilla client jar into the launched version's own
+     * {@code versions/<id>/<id>.jar} path. BootstrapLauncher-era profiles (NeoForge up to 21.1.x,
+     * Forge 1.17-1.20.x) exclude the vanilla jar from the module layer with
+     * {@code -DignoreList=...,${version_name}.jar}; that only matches when the classpath jar is named
+     * after the launched version, exactly as the official launcher does. Leaving it as
+     * {@code 1.21.1.jar} makes BootstrapLauncher load it as the automatic module {@code _1._21._1},
+     * which clashes with the patched {@code minecraft} module and aborts the launch with a
+     * {@code ResolutionException}.
+     */
+    void stageInheritedClientJar(ResolvedVersion version, Progress progress, BooleanSupplier cancelled)
+            throws IOException {
+        Path source = version.inheritedClientJar;
+        Path target = version.clientJar;
+        if (source == null || !Files.isRegularFile(source)) {
+            return; // No local vanilla jar yet; prepare() downloads the client jar instead.
+        }
+        throwIfCancelled(cancelled);
+        String sha1 = Json.string(version.clientDownload, "sha1", "");
+        Long expectedSize = sizeOf(version.clientDownload);
+        if (Files.isRegularFile(target) && Files.size(target) == Files.size(source)
+                && Net.isCached(target, sha1, expectedSize, true)) {
+            return; // Already staged and matching the vanilla jar.
+        }
+        report(progress, 3, "Resolving|Minecraft client jar");
+        Files.createDirectories(target.getParent());
+        Path temp = Files.createTempFile(target.getParent(), target.getFileName().toString(), ".part");
+        try {
+            Files.copy(source, temp, StandardCopyOption.REPLACE_EXISTING);
+            if (!sha1.isBlank() && !sha1.equalsIgnoreCase(Net.sha1Of(temp))) {
+                throw new IOException("Inherited Minecraft client jar failed checksum verification: " + source);
+            }
+            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+        log.accept("Staged Minecraft client jar as " + target.getFileName() + " for " + version.id
+                + " (the loader's ignore list matches it by name)");
+    }
+
+    private Map<String, Object> loadVersionJson(String id, Progress progress, boolean allowDownload)
+            throws IOException {
         Path file = versionJsonPath(id);
         if (!Files.isRegularFile(file)) {
+            if (!allowDownload) {
+                throw new IOException("Version " + id + " is not installed locally");
+            }
             report(progress, 2, "Resolving version " + id + "...");
             Path manifestFile = gameDir.resolve("versions").resolve("version_manifest_v2.json");
             String manifestBody;
@@ -651,7 +742,7 @@ public final class MinecraftInstall {
     }
 
     private Map<String, String> placeholders(ResolvedVersion version, AuthResult session, Path dir,
-                                             Path assetsDir, Path nativesDir, Set<Path> classpath,
+                                             Path runDir, Path assetsDir, Path nativesDir, Set<Path> classpath,
                                              String assetId, int ramMb) {
         Map<String, String> values = new LinkedHashMap<>();
         values.put("natives_directory", nativesDir.toAbsolutePath().toString());
@@ -669,7 +760,7 @@ public final class MinecraftInstall {
         values.put("user_properties", "{}");
         values.put("version_type", "release");
         values.put("version_name", version.id);
-        values.put("game_directory", dir.toAbsolutePath().toString());
+        values.put("game_directory", runDir.toAbsolutePath().toString());
         values.put("assets_root", assetsDir.toAbsolutePath().toString());
         values.put("assets_index_name", assetId);
         values.put("game_assets", assetsDir.toAbsolutePath().toString());
@@ -829,6 +920,36 @@ public final class MinecraftInstall {
         return parent == null ? null : parent.get(childKey);
     }
 
+    /**
+     * True when the profile refers to its version jar by name through {@code ${version_name}} in a
+     * JVM argument. BootstrapLauncher-era loaders (NeoForge up to 21.1.x, Forge 1.17-1.20.x) use
+     * {@code -DignoreList=...,${version_name}.jar} to keep the raw vanilla client jar out of the
+     * module layer, which only works when the classpath jar is named {@code <version id>.jar}.
+     * Game arguments are ignored: every profile passes {@code --version ${version_name}} there.
+     */
+    private static boolean namesVersionJar(Map<String, Object> merged) {
+        return argumentContains(versionJsonValue(merged, "arguments", "jvm"), "${version_name}")
+                || argumentContains(merged.get("jvmArguments"), "${version_name}");
+    }
+
+    private static boolean argumentContains(Object value, String token) {
+        if (value instanceof String text) {
+            return text.contains(token);
+        }
+        if (value instanceof List<?> list) {
+            for (Object item : list) {
+                if (argumentContains(item, token)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (value instanceof Map<?, ?> map) {
+            return argumentContains(map.get("value"), token);
+        }
+        return false;
+    }
+
     private Path versionJsonPath(String id) {
         return gameDir.resolve("versions").resolve(id).resolve(id + ".json");
     }
@@ -970,9 +1091,16 @@ public final class MinecraftInstall {
         public final Path clientJar;
         public final Map<String, Object> clientDownload;
         public final String assetId;
+        /** Vanilla jar to copy into {@link #clientJar} when the profile names its version jar; null otherwise. */
+        public final Path inheritedClientJar;
 
         public ResolvedVersion(String id, String minecraftVersion, Map<String, Object> json, String mainClass, Path clientJar,
                                Map<String, Object> clientDownload, String assetId) {
+            this(id, minecraftVersion, json, mainClass, clientJar, clientDownload, assetId, null);
+        }
+
+        public ResolvedVersion(String id, String minecraftVersion, Map<String, Object> json, String mainClass, Path clientJar,
+                               Map<String, Object> clientDownload, String assetId, Path inheritedClientJar) {
             this.id = id;
             this.minecraftVersion = minecraftVersion;
             this.json = json;
@@ -980,6 +1108,7 @@ public final class MinecraftInstall {
             this.clientJar = clientJar;
             this.clientDownload = clientDownload;
             this.assetId = assetId;
+            this.inheritedClientJar = inheritedClientJar;
         }
     }
 

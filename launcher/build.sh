@@ -1,7 +1,31 @@
 #!/bin/sh
+# Builds the Phantom launcher classes and (by default) the NeoForge, Fabric and Forge mod jars so
+# the launcher's auto-injection can find them. Works on Linux, macOS and Debian with a JDK 21.
+#
+#   bash build.sh                 # launcher classes + all three mod jars (needs network for Gradle)
+#   bash build.sh --launcher-only # just the launcher classes (fast, dependency-free)
+#
+# Mod jars are built with the Gradle wrapper. If Gradle or the network is unavailable the launcher
+# is still built and a warning is printed; auto-injection then reports the missing jar until built.
 set -eu
 
 cd "$(dirname "$0")"
+
+WITH_JARS=1
+for arg in "$@"; do
+  case "$arg" in
+    --launcher-only|--no-jars) WITH_JARS=0 ;;
+    --with-jars|--jars) WITH_JARS=1 ;;
+    -h|--help)
+      echo "Usage: build.sh [--launcher-only|--with-jars]"
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $arg (use --launcher-only or --with-jars)" >&2
+      exit 1
+      ;;
+  esac
+done
 
 rm -rf build/classes
 mkdir -p build/classes
@@ -37,3 +61,35 @@ done
 
 "$COMPILER" --release 21 -encoding UTF-8 -cp "$CP" -d build/classes @build/sources.txt
 echo "Built launcher classes into build/classes"
+
+if [ "$WITH_JARS" -eq 0 ]; then
+  exit 0
+fi
+
+# Build the mod jars used by auto-injection. Each loader is independent: a failure (offline, missing
+# JDK, etc.) warns and continues so the others — and the launcher — still build.
+ROOT=$(CDPATH= cd -- ".." && pwd)
+GRADLEW="$ROOT/gradlew"
+if [ ! -f "$GRADLEW" ]; then
+  echo "WARNING: Gradle wrapper not found at $GRADLEW; skipping mod jars." >&2
+  exit 0
+fi
+chmod +x "$GRADLEW" 2>/dev/null || true
+
+build_jar() {
+  label=$1
+  shift
+  echo "Building $label mod jar..."
+  if (cd "$ROOT" && "$GRADLEW" "$@" --console=plain); then
+    echo "Built $label mod jar."
+  else
+    echo "WARNING: $label mod jar build failed (needs JDK 21 + network access)." >&2
+    echo "         The launcher still works; auto-injection reports the jar as missing until built." >&2
+  fi
+}
+
+build_jar "NeoForge" build
+build_jar "Fabric" -p fabric build
+build_jar "Forge" -p forge build
+
+echo "Mod jars (when built): build/libs/, fabric/build/libs/, forge/build/libs/"

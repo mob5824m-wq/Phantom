@@ -6,7 +6,9 @@ cd "$DIR"
 
 if [ ! -f "$DIR/build/classes/phantom/launcher/LauncherApp.class" ]; then
   echo "Launcher classes are missing. Building first..."
-  sh "$DIR/build.sh"
+  # Launcher classes only: running should not force a full Gradle jar build.
+  # Build the mod jars explicitly with launcher/build.sh (or the root build script).
+  sh "$DIR/build.sh" --launcher-only
 fi
 
 CP="$DIR/build/classes"

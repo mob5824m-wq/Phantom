@@ -79,6 +79,9 @@ public final class LauncherApp extends JFrame {
     private MinecraftInstall install;
     private ModManager modManager;
     private ModLoaderInstaller loaderInstaller;
+    /** Active sandbox the Mods tab, mod install and diagnostics point at; null until first computed. */
+    private volatile Path activeInstanceDir;
+    private String activeFamily = Instances.VANILLA;
 
     private final JPanel contentPanel = new JPanel(new BorderLayout());
     private final Map<String, UiTheme.NavButton> navButtons = new LinkedHashMap<>();
@@ -153,7 +156,7 @@ public final class LauncherApp extends JFrame {
                 javaProbe.display(),
                 selectedVersion() == null ? config.selectedVersion : selectedVersion().id,
                 config.ramMb,
-                config.gameDirPath()));
+                diagnosticsGameDir()));
 
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
         setSize(1180, 780);
@@ -619,7 +622,7 @@ public final class LauncherApp extends JFrame {
         JButton openConfigButton = UiTheme.secondaryButton("Open client config folder");
         openConfigButton.addActionListener(e -> {
             try {
-                ModManager.openFolder(modManager.clientConfigDir());
+                ModManager.openFolder(diagnosticsGameDir().resolve(Instances.configDirName(activeFamily)));
             } catch (IOException ex) {
                 showError("Could not open client config folder: " + ex.getMessage());
             }
@@ -918,6 +921,8 @@ public final class LauncherApp extends JFrame {
         } else {
             UiTheme.updateChip(accountPreflight, "Sign in required", UiTheme.DANGER_HOVER);
         }
+
+        refreshInstanceTargets();
     }
 
     private int requiredJavaMajor() {
@@ -945,6 +950,50 @@ public final class LauncherApp extends JFrame {
             return null;
         }
         return versionCombo.getItemAt(versionCombo.getSelectedIndex());
+    }
+
+    /** The sandbox the current selection would launch into, computed without network access. */
+    private Instance currentInstance() {
+        MinecraftInstall.VersionEntry selected = selectedVersion();
+        String id = selected == null ? config.selectedVersion : selected.id;
+        ModLoaderInstaller.Type loaderType = ModLoaderInstaller.Type.parse(config.modLoader);
+        String family = loaderType == ModLoaderInstaller.Type.NONE
+                ? Instances.VANILLA : loaderType.name().toLowerCase(java.util.Locale.ROOT);
+        String minecraftVersion = Instances.vanillaVersion(id);
+        MinecraftInstall.ResolvedVersion resolved = install == null ? null : install.resolveVersionLocal(id);
+        if (resolved != null) {
+            minecraftVersion = resolved.minecraftVersion;
+            String resolvedFamily = Instances.loaderFamily(resolved.id, resolved.mainClass);
+            // A loader selected over a vanilla profile installs at launch; preview its sandbox now.
+            family = Instances.VANILLA.equals(resolvedFamily) ? family : resolvedFamily;
+        }
+        if (minecraftVersion == null) {
+            // The profile is not installed locally yet and is not a plain vanilla version; fall back
+            // to the base directory until the loader is installed and the version can be resolved.
+            return new Instance(config.gameDirPath(), family);
+        }
+        return new Instance(Instances.dir(config.gameDirPath(), minecraftVersion, family), family);
+    }
+
+    /** Points the Mods tab, mod install, diagnostics and log viewer at the active sandbox. */
+    private void refreshInstanceTargets() {
+        Instance instance = currentInstance();
+        if (instance.dir().equals(activeInstanceDir) && instance.family().equals(activeFamily)) {
+            return;
+        }
+        activeInstanceDir = instance.dir();
+        activeFamily = instance.family();
+        modManager = new ModManager(instance.dir());
+        modsPanel.setGameDir(instance.dir());
+        errorLog.setGameDir(instance.dir());
+        refreshModState();
+    }
+
+    private Path diagnosticsGameDir() {
+        return activeInstanceDir == null ? config.gameDirPath() : activeInstanceDir;
+    }
+
+    private record Instance(Path dir, String family) {
     }
 
     private void updateRamLabel() {
@@ -1073,12 +1122,9 @@ public final class LauncherApp extends JFrame {
     private void applyGameDirChange() {
         saveSettings();
         install = new MinecraftInstall(config.gameDirPath(), console::appendSystem);
-        modManager = new ModManager(config.gameDirPath());
         loaderInstaller = new ModLoaderInstaller(config.gameDirPath(), console::appendSystem);
-        errorLog.setGameDir(config.gameDirPath());
-        modsPanel.setGameDir(config.gameDirPath());
+        activeInstanceDir = null; // force the sandbox targets to recompute for the new directory
         refreshVersions();
-        refreshModState();
         console.appendSystem("Minecraft directory set to " + config.gameDirPath());
         updatePreflight();
     }
@@ -1279,12 +1325,22 @@ public final class LauncherApp extends JFrame {
                             updatePreflight();
                         });
                     }
-                    List<String> modArguments = FabricLaunchMods.prepare(install.gameDir(), resolved,
+                    // Each (Minecraft version, loader) runs in its own sandbox so mods, config, saves
+                    // and options never leak between versions or loaders. Shared game data stays in the
+                    // base directory; only --gameDir and the working directory move to the instance.
+                    Path instanceDir = Instances.dir(install.gameDir(), resolved.minecraftVersion,
+                            Instances.loaderFamily(resolved.id, resolved.mainClass));
+                    Files.createDirectories(instanceDir);
+                    publish(new LaunchProgress(34, "Instance", instanceDir.getFileName().toString()));
+                    console.appendSystem("Sandbox instance: " + instanceDir);
+                    List<String> modArguments = FabricLaunchMods.prepare(instanceDir, resolved,
                             configuredModJar, extraJvm, progress, cancelled, console::appendSystem);
-                    List<Path> launchMods = ForgeLaunchMods.prepare(install.gameDir(), resolved,
+                    List<Path> launchMods = ForgeLaunchMods.prepare(instanceDir, resolved,
                             configuredModJar, console::appendSystem);
+                    NeoForgeLaunchMods.prepare(instanceDir, resolved, configuredModJar, console::appendSystem);
                     MinecraftInstall.Preparation preparation = install.prepare(
-                            resolved, usable, launchRam, extraJvm, progress, cancelled, launchJava, modArguments, launchMods);
+                            resolved, usable, launchRam, extraJvm, progress, cancelled, launchJava, modArguments,
+                            launchMods, instanceDir);
                     throwIfCancelled(cancelled);
                     launchState = LaunchState.STARTING;
                     publish(new LaunchProgress(99, "Starting", "Game process"));
