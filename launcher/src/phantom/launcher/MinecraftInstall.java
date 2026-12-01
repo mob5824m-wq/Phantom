@@ -34,7 +34,8 @@ public final class MinecraftInstall {
     public static final String MANIFEST_URL =
             "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 
-    private static final Pattern SAFE_ID = Pattern.compile("[A-Za-z0-9._-]+");
+    // Loader profiles use '+' (notably Fabric's "fabric-<loader>+<game>-<game>" ids).
+    private static final Pattern SAFE_ID = Pattern.compile("[A-Za-z0-9._+-]+");
     private static final Set<String> FEATURES = Set.of("has_custom_resolution");
 
     private final Path gameDir;
@@ -49,11 +50,12 @@ public final class MinecraftInstall {
         return gameDir;
     }
 
-    /** Vanilla 1.21.1 is always shown; locally installed versions are added too. */
+    /** The supported vanilla versions are always shown; locally installed versions are added too. */
     public List<VersionEntry> detectVersions() {
         Map<String, VersionEntry> byId = new LinkedHashMap<>();
-        byId.put(LauncherConfig.DEFAULT_VERSION, new VersionEntry(
-                LauncherConfig.DEFAULT_VERSION, versionJsonPath(LauncherConfig.DEFAULT_VERSION), false));
+        for (String id : List.of(LauncherConfig.DEFAULT_VERSION, LauncherConfig.LEGACY_VERSION)) {
+            byId.put(id, new VersionEntry(id, versionJsonPath(id), false));
+        }
 
         Path versions = gameDir.resolve("versions");
         if (Files.isDirectory(versions)) {
@@ -64,7 +66,9 @@ public final class MinecraftInstall {
                             Path json = dir.resolve(id + ".json");
                             if (Files.isRegularFile(json)) {
                                 String parsedId = Json.string(readObjectOrEmpty(json), "id", id);
-                                byId.put(parsedId, new VersionEntry(parsedId, json, true));
+                                if (SAFE_ID.matcher(parsedId).matches()) {
+                                    byId.put(parsedId, new VersionEntry(parsedId, json, true));
+                                }
                             } else if (SAFE_ID.matcher(id).matches()) {
                                 byId.put(id, new VersionEntry(id, json, false));
                             }
@@ -74,9 +78,19 @@ public final class MinecraftInstall {
             }
         }
         List<VersionEntry> entries = new ArrayList<>(byId.values());
-        entries.sort(Comparator.comparing((VersionEntry entry) -> !entry.id.equals(LauncherConfig.DEFAULT_VERSION))
+        entries.sort(Comparator.comparingInt(this::versionOrder)
                 .thenComparing(entry -> entry.id, String.CASE_INSENSITIVE_ORDER));
         return entries;
+    }
+
+    private int versionOrder(VersionEntry entry) {
+        if (entry.id.equals(LauncherConfig.DEFAULT_VERSION)) {
+            return 0;
+        }
+        if (entry.id.equals(LauncherConfig.LEGACY_VERSION)) {
+            return 1;
+        }
+        return entry.installed ? 2 : 3;
     }
 
     /** Scans version folders and Mojang launcher_profiles.json for NeoForge installs. */
@@ -171,55 +185,58 @@ public final class MinecraftInstall {
             throw new IOException("Not signed in. Use Account -> Sign in with Microsoft.");
         }
         Path clientJar = version.clientJar;
+        LinkedHashMap<Path, DownloadCoordinator.Task> downloads = new LinkedHashMap<>();
+        LinkedHashSet<Path> classpath = new LinkedHashSet<>();
+        classpath.add(clientJar.toAbsolutePath().normalize());
+        Path nativesDir = gameDir.resolve("versions").resolve(version.id).resolve("natives-" + version.id);
+        List<Path> nativeJars = new ArrayList<>();
+
         if (!Files.isRegularFile(clientJar)) {
             if (version.clientDownload == null || Json.string(version.clientDownload, "url", "").isBlank()) {
                 throw new IOException("Minecraft client jar is missing for " + version.id
                         + " and the version JSON has no download URL. Reinstall this version.");
             }
-            report(progress, 5, "Downloading Minecraft client jar...");
-            downloadArtifact(version.clientDownload, "", null, clientJar, progress, cancelled);
+            report(progress, 4, "Resolving|Minecraft client jar");
+            addDownload(downloads, new DownloadCoordinator.Task(
+                    Json.string(version.clientDownload, "url", ""), clientJar,
+                    Json.string(version.clientDownload, "sha1", ""), sizeOf(version.clientDownload),
+                    "Minecraft client jar"));
         }
-        throwIfCancelled(cancelled);
-        report(progress, 15, "Checking libraries...");
 
+        report(progress, 12, "Checking|Libraries");
         List<Map<String, Object>> libraries = allowedLibraries(version.json);
-        LinkedHashSet<Path> classpath = new LinkedHashSet<>();
-        classpath.add(clientJar.toAbsolutePath().normalize());
-        Path nativesDir = gameDir.resolve("versions").resolve(version.id).resolve("natives-" + version.id);
-
-        int libraryIndex = 0;
         for (Map<String, Object> library : libraries) {
             throwIfCancelled(cancelled);
             String name = Json.string(library, "name", "");
-            Map<String, Object> downloads = Json.object(library, "downloads");
-            Map<String, Object> artifact = Json.object(downloads, "artifact");
+            String libraryUrl = Json.string(library, "url", "");
+            Map<String, Object> artifact = Json.object(Json.object(library, "downloads"), "artifact");
             Map<String, Object> natives = Json.object(library, "natives");
             // A library with only natives must not be treated as a normal classpath jar.
             if (artifact != null || (natives == null && !name.isBlank())) {
                 Map<String, Object> spec = artifact == null ? new LinkedHashMap<>() : artifact;
                 Path destination = libraryPath(spec, name, null);
-                downloadArtifact(spec, name, null, destination, progress, cancelled);
+                addDownload(downloads, new DownloadCoordinator.Task(
+                        artifactUrl(spec, name, null, libraryUrl), destination,
+                        Json.string(spec, "sha1", ""), sizeOf(spec), name));
                 classpath.add(destination.toAbsolutePath().normalize());
             }
 
             String classifier = nativeClassifier(natives);
             if (classifier != null) {
-                Map<String, Object> classifiers = Json.object(downloads, "classifiers");
+                Map<String, Object> classifiers = Json.object(Json.object(library, "downloads"), "classifiers");
                 Map<String, Object> nativeSpec = Json.object(classifiers, classifier);
                 if (nativeSpec == null) {
                     nativeSpec = new LinkedHashMap<>();
                 }
-                Path nativeJar = libraryPath(nativeSpec, name, classifier);
-                downloadArtifact(nativeSpec, name, classifier, nativeJar, progress, cancelled);
-                extractNatives(nativeJar, nativesDir);
+                Path nativeJar = libraryPath(nativeSpec, name, classifier).toAbsolutePath().normalize();
+                addDownload(downloads, new DownloadCoordinator.Task(
+                        artifactUrl(nativeSpec, name, classifier, libraryUrl), nativeJar,
+                        Json.string(nativeSpec, "sha1", ""), sizeOf(nativeSpec), name + " natives"));
+                nativeJars.add(nativeJar);
             }
-            libraryIndex++;
-            int percent = 15 + (int) Math.round(40.0 * libraryIndex / Math.max(1, libraries.size()));
-            report(progress, percent, "Libraries " + libraryIndex + "/" + libraries.size());
         }
-        throwIfCancelled(cancelled);
 
-        report(progress, 56, "Checking assets...");
+        report(progress, 25, "Checking|Assets");
         Path assetsDir = gameDir.resolve("assets");
         Map<String, Object> assetIndex = Json.object(version.json, "assetIndex");
         if (assetIndex == null || Json.string(assetIndex, "url", "").isBlank()) {
@@ -234,8 +251,6 @@ public final class MinecraftInstall {
         if (objects == null) {
             throw new IOException("Asset index " + assetId + " is malformed (no objects).");
         }
-        int objectIndex = 0;
-        int total = objects.size();
         for (Map.Entry<String, Object> entry : objects.entrySet()) {
             throwIfCancelled(cancelled);
             Map<String, Object> asset = tryObject(entry.getValue());
@@ -244,14 +259,31 @@ public final class MinecraftInstall {
                 throw new IOException("Malformed asset entry: " + entry.getKey());
             }
             Path target = assetsDir.resolve("objects").resolve(hash.substring(0, 2)).resolve(hash);
-            Net.download(RESOURCE_BASE + hash.substring(0, 2) + "/" + hash, target, hash, null, cancelled);
-            objectIndex++;
-            if (objectIndex % 10 == 0 || objectIndex == total) {
-                int percent = 60 + (int) Math.round(35.0 * objectIndex / Math.max(1, total));
-                report(progress, percent, "Assets " + objectIndex + "/" + total);
+            Long size = sizeOf(asset);
+            if (!Net.isCached(target, hash, size, true)) {
+                addDownload(downloads, new DownloadCoordinator.Task(
+                        RESOURCE_BASE + hash.substring(0, 2) + "/" + hash, target, hash, size,
+                        "asset " + entry.getKey()));
             }
         }
+
+        report(progress, 45, "Downloading|" + downloads.size() + " missing files");
+        DownloadCoordinator.run(new ArrayList<>(downloads.values()), (done, total, label) -> {
+            int percent = 45 + (int) Math.round(48.0 * done / Math.max(1, total));
+            report(progress, percent, "Downloading|" + done + "/" + total
+                    + (label == null || label.isBlank() ? "" : " • " + label));
+        }, cancelled);
         throwIfCancelled(cancelled);
+
+        report(progress, 94, "Extracting|Native libraries");
+        int extracted = 0;
+        for (Path nativeJar : nativeJars) {
+            throwIfCancelled(cancelled);
+            extractNativesIfChanged(nativeJar, nativesDir);
+            extracted++;
+            report(progress, 94 + (int) Math.round(4.0 * extracted / Math.max(1, nativeJars.size())),
+                    "Extracting|Native libraries " + extracted + "/" + nativeJars.size());
+        }
 
         Map<String, String> placeholders = placeholders(version, session, gameDir, assetsDir,
                 nativesDir, classpath, assetId, ramMb);
@@ -259,6 +291,7 @@ public final class MinecraftInstall {
         jvm.add("-Xmx" + clampRam(ramMb) + "M");
         jvm.addAll(splitArguments(extraJvmArgs).stream()
                 .filter(arg -> !arg.regionMatches(true, 0, "-Xmx", 0, 4))
+                .filter(arg -> LauncherDirectories.isMac() || !arg.equals("-XstartOnFirstThread"))
                 .toList());
         List<String> versionJvm = expandArguments(version.json.get("jvmArguments") != null
                 ? version.json.get("jvmArguments") : versionJsonValue(version.json, "arguments", "jvm"),
@@ -292,7 +325,7 @@ public final class MinecraftInstall {
         command.addAll(jvm);
         command.add(version.mainClass);
         command.addAll(gameArgs);
-        report(progress, 98, "Starting game process...");
+        report(progress, 99, "Starting|Game process");
         return new Preparation(version.id, command, gameDir, redact(command));
     }
 
@@ -427,13 +460,35 @@ public final class MinecraftInstall {
         if (rulesValue == null) {
             return true;
         }
-        boolean allowed = true;
-        for (Object item : Json.array(rulesValue)) {
+        // Mojang semantics: libraries without rules are always allowed; a rule list starts
+        // denied and becomes allowed only when an applicable allow rule wins. Lists that only
+        // contain deny rules therefore still allow everything else. The old default-allow
+        // behaviour leaked macOS/Windows-only JVM flags onto Linux.
+        List<Object> rules = Json.array(rulesValue);
+        boolean sawAllow = false;
+        for (Object item : rules) {
             Map<String, Object> rule = tryObject(item);
-            if (!ruleApplies(rule)) {
+            if (rule == null) {
+                continue;
+            }
+            if ("allow".equalsIgnoreCase(Json.string(rule, "action", ""))) {
+                sawAllow = true;
+            }
+        }
+        if (rules.isEmpty()) {
+            return true;
+        }
+        boolean allowed = false;
+        for (Object item : rules) {
+            Map<String, Object> rule = tryObject(item);
+            if (rule == null || !ruleApplies(rule)) {
                 continue;
             }
             allowed = "allow".equalsIgnoreCase(Json.string(rule, "action", "allow"));
+        }
+        if (!sawAllow) {
+            // Disallow-only lists deny on matching platforms only.
+            allowed = true;
         }
         return allowed;
     }
@@ -472,23 +527,29 @@ public final class MinecraftInstall {
         return true;
     }
 
-    private void downloadArtifact(Map<String, Object> spec, String coordinate, String classifier,
-                                  Path destination, Progress progress, BooleanSupplier cancelled) throws IOException {
-        if (Files.isRegularFile(destination)) {
-            return;
+    private static void addDownload(Map<Path, DownloadCoordinator.Task> downloads,
+                                    DownloadCoordinator.Task task) {
+        downloads.putIfAbsent(task.destination(), task);
+    }
+
+    private static Long sizeOf(Map<String, Object> spec) {
+        long size = Json.longValue(spec, "size", -1);
+        return size > 0 ? size : null;
+    }
+
+    private String artifactUrl(Map<String, Object> spec, String coordinate, String classifier,
+                               String libraryUrl) throws IOException {
+        String url = Json.string(spec, "url", "");
+        if (!url.isBlank()) {
+            return url;
         }
         String path = Json.string(spec, "path", "");
-        if (path.isBlank() && coordinate != null && !coordinate.isBlank()) {
+        if (path.isBlank()) {
             path = mavenPath(coordinate, classifier);
         }
-        String url = Json.string(spec, "url", "");
-        if (url.isBlank()) {
-            if (path.isBlank()) {
-                throw new IOException("Download entry has neither a URL nor a library coordinate");
-            }
-            url = LIBRARY_BASE + path.replace(java.io.File.separatorChar, '/');
-        }
-        Net.download(url, destination, Json.string(spec, "sha1", ""), null, cancelled);
+        String base = libraryUrl == null || libraryUrl.isBlank() ? LIBRARY_BASE : libraryUrl;
+        return (base.endsWith("/") ? base : base + "/")
+                + path.replace(java.io.File.separatorChar, '/');
     }
 
     private Path libraryPath(Map<String, Object> spec, String coordinate, String classifier) throws IOException {
@@ -534,6 +595,27 @@ public final class MinecraftInstall {
         return classifier.replace("${arch}", osArch());
     }
 
+    private void extractNativesIfChanged(Path jar, Path nativesDir) throws IOException {
+        if (!Files.isRegularFile(jar)) {
+            return;
+        }
+        Files.createDirectories(nativesDir);
+        String stamp = jar.toAbsolutePath().normalize() + "\n"
+                + Files.getLastModifiedTime(jar).toMillis() + "\n" + Files.size(jar);
+        Path marker = nativesDir.resolve(markerName(jar));
+        if (Files.isRegularFile(marker)
+                && Files.readString(marker, StandardCharsets.UTF_8).equals(stamp)) {
+            return;
+        }
+        extractNatives(jar, nativesDir);
+        Files.writeString(marker, stamp, StandardCharsets.UTF_8);
+    }
+
+    private static String markerName(Path jar) {
+        String name = jar.getFileName() == null ? "native" : jar.getFileName().toString();
+        return name.replaceAll("[^A-Za-z0-9._-]", "_") + ".extracted";
+    }
+
     private void extractNatives(Path jar, Path nativesDir) throws IOException {
         if (!Files.isRegularFile(jar)) {
             return;
@@ -576,6 +658,7 @@ public final class MinecraftInstall {
         values.put("auth_access_token", session.accessToken);
         values.put("auth_session", session.accessToken);
         values.put("user_type", "msa");
+        values.put("user_properties", "{}");
         values.put("version_type", "release");
         values.put("version_name", version.id);
         values.put("game_directory", dir.toAbsolutePath().toString());

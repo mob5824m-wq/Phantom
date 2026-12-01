@@ -56,8 +56,8 @@ Profiles live in `.minecraft/phantom/profiles/<name>.json` (schema version 2, wi
 
 | Key | Action |
 | --- | --- |
-| `Right Shift` | Open/close ClickGUI (configurable) |
-| `Right Control` | Toggle HUD editor (configurable) |
+| `Right Control` | Open/close ClickGUI (configurable, hacks menu) |
+| `Right Shift` | Toggle HUD editor (configurable) |
 | `Insert` | Panic: disable every enabled module (configurable) |
 | Per-module keybind | Toggle that module (configured in ClickGUI) |
 

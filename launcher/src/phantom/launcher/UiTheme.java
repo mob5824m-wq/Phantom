@@ -6,6 +6,7 @@ import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.SwingConstants;
 import javax.swing.UIManager;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
@@ -121,6 +122,27 @@ public final class UiTheme {
         return label;
     }
 
+    public static NavButton navButton(String text) {
+        return new NavButton(text);
+    }
+
+    public static JLabel chip(String text, Color color) {
+        JLabel label = new JLabel(text);
+        updateChip(label, text, color);
+        return label;
+    }
+
+    public static void updateChip(JLabel label, String text, Color color) {
+        label.setText(text);
+        label.setForeground(color);
+        label.setOpaque(true);
+        label.setBackground(PANEL_ALT);
+        label.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(color, 1, true),
+                BorderFactory.createEmptyBorder(4, 9, 4, 9)));
+        label.setFont(label.getFont().deriveFont(Font.PLAIN, 11f));
+    }
+
     public static void styleField(JComponent component) {
         component.setBackground(FIELD);
         component.setForeground(TEXT);
@@ -174,11 +196,64 @@ public final class UiTheme {
         }
     }
 
+    /** Sidebar navigation button with a persistent active state. */
+    public static final class NavButton extends JButton {
+        private boolean active;
+
+        NavButton(String text) {
+            super(text);
+            setOpaque(false);
+            setContentAreaFilled(false);
+            setFocusPainted(false);
+            setForeground(TEXT);
+            setHorizontalAlignment(SwingConstants.LEFT);
+            setFont(getFont().deriveFont(Font.BOLD, 13f));
+            setBorder(BorderFactory.createEmptyBorder(11, 14, 11, 14));
+            addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseEntered(MouseEvent e) {
+                    repaint();
+                }
+
+                @Override
+                public void mouseExited(MouseEvent e) {
+                    repaint();
+                }
+            });
+        }
+
+        public void setActive(boolean active) {
+            if (this.active != active) {
+                this.active = active;
+                setForeground(active ? Color.WHITE : TEXT);
+                repaint();
+            }
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            Graphics2D g = (Graphics2D) graphics.create();
+            try {
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                if (active) {
+                    g.setColor(ACCENT_DARK);
+                    g.fill(new RoundRectangle2D.Float(1, 1, getWidth() - 2, getHeight() - 2, 10, 10));
+                } else if (getModel().isRollover()) {
+                    g.setColor(PANEL_ALT);
+                    g.fill(new RoundRectangle2D.Float(1, 1, getWidth() - 2, getHeight() - 2, 10, 10));
+                }
+            } finally {
+                g.dispose();
+            }
+            super.paintComponent(graphics);
+        }
+    }
+
     /** Programmatic Phantom Client branding: a glowing ghost and wordmark. */
     public static final class LogoPanel extends JPanel {
         public LogoPanel() {
             setOpaque(false);
-            setPreferredSize(new java.awt.Dimension(520, 108));
+            setPreferredSize(new java.awt.Dimension(420, 84));
         }
 
         @Override
@@ -208,7 +283,7 @@ public final class UiTheme {
                 g.drawString("PHANTOM", 100, 48);
                 g.setFont(getFont().deriveFont(Font.PLAIN, 12f));
                 g.setColor(MUTED);
-                g.drawString("CLIENT  •  MINECRAFT 1.21.1  •  NEOFORGE", 101, 70);
+                g.drawString("CLIENT  •  1.21.1 / 1.8.9  •  FABRIC / FORGE / NEOFORGE", 101, 70);
 
                 g.setColor(ACCENT);
                 g.setStroke(new BasicStroke(2f));

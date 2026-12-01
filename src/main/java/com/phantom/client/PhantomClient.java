@@ -39,8 +39,8 @@ public final class PhantomClient {
     private static NotificationManager notifications;
 
     /** GLFW codes; stored in client.json by ConfigManager. */
-    public static int clickGuiKey = GLFW.GLFW_KEY_RIGHT_SHIFT;
-    public static int hudEditorKey = GLFW.GLFW_KEY_RIGHT_CONTROL;
+    public static int clickGuiKey = GLFW.GLFW_KEY_RIGHT_CONTROL;
+    public static int hudEditorKey = GLFW.GLFW_KEY_RIGHT_SHIFT;
     public static int panicKey = GLFW.GLFW_KEY_INSERT;
 
     public PhantomClient(IEventBus modBus) {

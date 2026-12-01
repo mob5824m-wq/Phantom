@@ -17,6 +17,7 @@ public final class LauncherConfig {
     public static final int MAX_RAM = 32768;
     public static final int WARN_RAM_MB = 8192;
     public static final String DEFAULT_VERSION = "1.21.1";
+    public static final String LEGACY_VERSION = "1.8.9";
     public static final String DEFAULT_JVM_ARGS = "-XX:+UseG1GC";
 
     public String gameDir;
@@ -25,6 +26,9 @@ public final class LauncherConfig {
     public String jvmArgs = DEFAULT_JVM_ARGS;
     public String modJarPath = "";
     public String javaPath = "";
+    public String modLoader = "NONE";
+    public String loaderVersion = "";
+    public boolean autoInstallLoader = false;
     public String msClientId = AuthService.DEFAULT_CLIENT_ID;
     public String refreshToken = "";
     public String activeProfile = "";
@@ -54,6 +58,9 @@ public final class LauncherConfig {
                 config.jvmArgs = Json.string(root, "jvmArgs", DEFAULT_JVM_ARGS);
                 config.modJarPath = Json.string(root, "modJarPath", "");
                 config.javaPath = Json.string(root, "javaPath", "");
+                config.modLoader = nonBlank(Json.string(root, "modLoader", "NONE"), "NONE");
+                config.loaderVersion = Json.string(root, "loaderVersion", "");
+                config.autoInstallLoader = Json.bool(root, "autoInstallLoader", false);
                 config.msClientId = nonBlank(Json.string(root, "msClientId", AuthService.DEFAULT_CLIENT_ID),
                         AuthService.DEFAULT_CLIENT_ID);
                 config.refreshToken = Json.string(root, "refreshToken", "");
@@ -128,6 +135,9 @@ public final class LauncherConfig {
         root.put("jvmArgs", jvmArgs == null ? "" : jvmArgs);
         root.put("modJarPath", modJarPath == null ? "" : modJarPath);
         root.put("javaPath", javaPath == null ? "" : javaPath);
+        root.put("modLoader", modLoader == null || modLoader.isBlank() ? "NONE" : modLoader);
+        root.put("loaderVersion", loaderVersion == null ? "" : loaderVersion);
+        root.put("autoInstallLoader", autoInstallLoader);
         root.put("msClientId", msClientId == null || msClientId.isBlank()
                 ? AuthService.DEFAULT_CLIENT_ID : msClientId);
         root.put("refreshToken", redactToken ? "<redacted>" : refreshToken == null ? "" : refreshToken);
@@ -183,13 +193,24 @@ public final class LauncherConfig {
         public int ramMb;
         public String jvmArgs;
         public String gameDir;
+        public String modLoader;
+        public String loaderVersion;
+        public boolean autoInstallLoader;
 
         public Profile(String name, String version, int ramMb, String jvmArgs, String gameDir) {
+            this(name, version, ramMb, jvmArgs, gameDir, "NONE", "", false);
+        }
+
+        public Profile(String name, String version, int ramMb, String jvmArgs, String gameDir,
+                       String modLoader, String loaderVersion, boolean autoInstallLoader) {
             this.name = name == null ? "" : name.trim();
             this.version = nonBlank(version, DEFAULT_VERSION);
             this.ramMb = clampRam(ramMb);
             this.jvmArgs = jvmArgs == null ? "" : jvmArgs;
             this.gameDir = nonBlank(gameDir, LauncherDirectories.defaultGameDir().toString());
+            this.modLoader = nonBlank(modLoader, "NONE");
+            this.loaderVersion = loaderVersion == null ? "" : loaderVersion;
+            this.autoInstallLoader = autoInstallLoader;
         }
 
         Map<String, Object> toJson() {
@@ -199,6 +220,9 @@ public final class LauncherConfig {
             map.put("ramMb", ramMb);
             map.put("jvmArgs", jvmArgs);
             map.put("gameDir", gameDir);
+            map.put("modLoader", modLoader);
+            map.put("loaderVersion", loaderVersion);
+            map.put("autoInstallLoader", autoInstallLoader);
             return map;
         }
 
@@ -208,7 +232,10 @@ public final class LauncherConfig {
                     Json.string(map, "version", DEFAULT_VERSION),
                     Json.integer(map, "ramMb", 4096),
                     Json.string(map, "jvmArgs", DEFAULT_JVM_ARGS),
-                    Json.string(map, "gameDir", LauncherDirectories.defaultGameDir().toString()));
+                    Json.string(map, "gameDir", LauncherDirectories.defaultGameDir().toString()),
+                    Json.string(map, "modLoader", "NONE"),
+                    Json.string(map, "loaderVersion", ""),
+                    Json.bool(map, "autoInstallLoader", false));
         }
     }
 }

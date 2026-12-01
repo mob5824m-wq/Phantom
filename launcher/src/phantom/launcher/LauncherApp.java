@@ -5,6 +5,7 @@ import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JComboBox;
 import javax.swing.JFileChooser;
@@ -29,6 +30,7 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
+import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
@@ -39,9 +41,15 @@ import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 
 /** Standalone Phantom Client launcher UI. */
 public final class LauncherApp extends JFrame {
@@ -49,9 +57,11 @@ public final class LauncherApp extends JFrame {
             Troubleshooting:
             • Sign in with Microsoft in the Account tab; a browser device-code page is used, never a password form.
             • Choose the same Minecraft directory that contains versions/, assets/ and mods/.
-            • Select a NeoForge 1.21.1 version if you want to load Phantom Client.
+            • Supported vanilla versions: 1.21.1 and 1.8.9; installed loader profiles appear automatically.
+            • Enable a mod loader and "Auto-install on launch" to install Fabric, NeoForge or Forge for the selected version.
+            • NeoForge does not support 1.8.9; use Fabric or Forge for that version.
             • Allocate 4–8 GB RAM for modded Minecraft and close other heavy applications.
-            • Java 21+ is detected from JAVA_HOME/PATH; use Find Java… on this tab to override it.
+            • Java is detected from JAVA_HOME/PATH; 1.21.1 needs Java 21+, 1.8.9 needs Java 8+.
             • The Mods tab lists jars/zips, including .disabled files, and can toggle them.
             • If a download fails, check the network and press Launch again; verified files are reused.
             • If the game crashes, use Logs -> Copy Diagnostics (the refresh token is redacted).
@@ -68,24 +78,44 @@ public final class LauncherApp extends JFrame {
     private volatile JavaRuntime.Probe javaProbe = JavaRuntime.Probe.missing();
     private MinecraftInstall install;
     private ModManager modManager;
+    private ModLoaderInstaller loaderInstaller;
 
-    private final JTabbedPane tabs = new JTabbedPane();
+    private final JPanel contentPanel = new JPanel(new BorderLayout());
+    private final Map<String, UiTheme.NavButton> navButtons = new LinkedHashMap<>();
+    private final Map<String, JComponent> sectionViews = new LinkedHashMap<>();
+    private String currentSection = "Launch";
     private JComboBox<MinecraftInstall.VersionEntry> versionCombo;
+    private JComboBox<ModLoaderInstaller.Type> loaderCombo;
     private JComboBox<String> profileCombo;
     private JTextField gameDirField;
     private JTextField jvmField;
     private JTextField modJarField;
+    private JTextField loaderVersionField;
     private JTextField userCodeField;
     private JTextField verificationField;
+    private JTextField clientIdField;
     private JSlider ramSlider;
+    private JCheckBox autoInstallBox;
     private JLabel ramLabel;
     private JLabel javaStatusLabel;
     private JLabel statusLabel;
-    private JLabel neoForgeLabel;
+    private JLabel accountChip;
     private JLabel authLabel;
     private JLabel modStatusLabel;
     private JLabel remoteVersionLabel;
+    private JLabel dirPreflight;
+    private JLabel javaPreflight;
+    private JLabel versionPreflight;
+    private JLabel forgePreflight;
+    private JLabel loaderPreflight;
+    private JLabel accountPreflight;
+    private JLabel stageAuth;
+    private JLabel stageFiles;
+    private JLabel stageNatives;
+    private JLabel stageStart;
     private JTextArea hintArea;
+    private JPanel helpPanel;
+    private JButton helpToggle;
     private JProgressBar progressBar;
     private JButton launchButton;
     private JButton stopButton;
@@ -94,10 +124,14 @@ public final class LauncherApp extends JFrame {
     private JButton refreshSessionButton;
     private JButton installModButton;
 
+    private volatile LaunchState launchState = LaunchState.IDLE;
+    private String neoForgeText = "NeoForge: not detected";
+    private String lastProgressStage = "";
     private SwingWorker<AuthResult, Void> authWorker;
     private SwingWorker<AuthResult, Void> refreshWorker;
     private SwingWorker<ModManager.ModState, Void> modWorker;
-    private SwingWorker<Integer, LaunchUpdate> launchWorker;
+    private SwingWorker<InstallScan, Void> versionWorker;
+    private SwingWorker<Integer, LaunchProgress> launchWorker;
 
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> {
@@ -111,6 +145,7 @@ public final class LauncherApp extends JFrame {
         authService = new AuthService(config.msClientId);
         install = new MinecraftInstall(config.gameDirPath(), console::appendSystem);
         modManager = new ModManager(config.gameDirPath());
+        loaderInstaller = new ModLoaderInstaller(config.gameDirPath(), console::appendSystem);
         errorLog = new ErrorLogPanel(config.gameDirPath());
         modsPanel = new ModsPanel(config.gameDirPath());
         errorLog.setDiagnosticsSupplier(() -> new ErrorLogPanel.DiagnosticsContext(
@@ -121,8 +156,8 @@ public final class LauncherApp extends JFrame {
                 config.gameDirPath()));
 
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
-        setSize(1040, 760);
-        setMinimumSize(new Dimension(900, 640));
+        setSize(1180, 780);
+        setMinimumSize(new Dimension(1000, 680));
         setLocationRelativeTo(null);
         setBackground(UiTheme.BG);
         addWindowListener(new WindowAdapter() {
@@ -146,6 +181,7 @@ public final class LauncherApp extends JFrame {
         refreshProfiles();
         updateRamLabel();
         updateAuthLabel();
+        updatePreflight();
         setStatus("Ready", UiTheme.MUTED);
         setProgress(0, "Idle");
 
@@ -158,30 +194,141 @@ public final class LauncherApp extends JFrame {
 
     private void buildUi() {
         setLayout(new BorderLayout());
-        JPanel root = new JPanel(new BorderLayout(12, 12));
+        JPanel root = new JPanel(new BorderLayout());
         root.setBackground(UiTheme.BG);
-        root.setBorder(BorderFactory.createEmptyBorder(14, 14, 14, 14));
-
-        UiTheme.LogoPanel logo = new UiTheme.LogoPanel();
-        root.add(logo, BorderLayout.NORTH);
-
-        tabs.setOpaque(false);
-        tabs.addTab("Launch", buildLaunchTab());
-        tabs.addTab("Account", buildAccountTab());
-        tabs.addTab("Client", buildClientTab());
-        tabs.addTab("Mods", modsPanel);
-        tabs.addTab("Profiles", buildProfilesTab());
-        tabs.addTab("Console", buildConsoleTab());
-        tabs.addTab("Logs", buildLogsTab());
-        root.add(tabs, BorderLayout.CENTER);
+        root.add(buildHeader(), BorderLayout.NORTH);
+        root.add(buildBody(), BorderLayout.CENTER);
+        root.add(buildFooter(), BorderLayout.SOUTH);
         add(root, BorderLayout.CENTER);
+    }
+
+    private JComponent buildHeader() {
+        JPanel header = new JPanel(new BorderLayout(12, 8));
+        header.setBackground(UiTheme.PANEL);
+        header.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, UiTheme.BORDER),
+                BorderFactory.createEmptyBorder(6, 16, 6, 16)));
+        UiTheme.LogoPanel logo = new UiTheme.LogoPanel();
+        header.add(logo, BorderLayout.WEST);
+        accountChip = UiTheme.chip("ACCOUNT  •  Not signed in", UiTheme.MUTED);
+        header.add(accountChip, BorderLayout.EAST);
+        return header;
+    }
+
+    private JComponent buildBody() {
+        JPanel body = new JPanel(new BorderLayout(12, 12));
+        body.setBackground(UiTheme.BG);
+        body.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        body.add(buildSidebar(), BorderLayout.WEST);
+
+        contentPanel.setOpaque(false);
+        sectionViews.put("Launch", buildLaunchTab());
+        sectionViews.put("Account", buildAccountTab());
+        sectionViews.put("Client", buildClientTab());
+        sectionViews.put("Mods", modsPanel);
+        sectionViews.put("Profiles", buildProfilesTab());
+        sectionViews.put("Diagnostics", buildDiagnosticsTab());
+        body.add(contentPanel, BorderLayout.CENTER);
+        showSection("Launch");
+        return body;
+    }
+
+    private JComponent buildSidebar() {
+        JPanel sidebar = new JPanel(new BorderLayout(8, 8));
+        sidebar.setBackground(UiTheme.PANEL);
+        sidebar.setPreferredSize(new Dimension(186, 0));
+        sidebar.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(UiTheme.BORDER, 1, true),
+                BorderFactory.createEmptyBorder(12, 10, 12, 10)));
+
+        JPanel nav = new JPanel(new GridBagLayout());
+        nav.setOpaque(false);
+        String[] sections = {"Launch", "Account", "Client", "Mods", "Profiles", "Diagnostics"};
+        for (int i = 0; i < sections.length; i++) {
+            String section = sections[i];
+            UiTheme.NavButton button = UiTheme.navButton(section);
+            button.addActionListener(e -> showSection(section));
+            navButtons.put(section, button);
+            GridBagConstraints c = baseConstraints();
+            c.gridx = 0;
+            c.gridy = i;
+            c.weightx = 1;
+            c.fill = GridBagConstraints.HORIZONTAL;
+            c.insets = new Insets(2, 0, 2, 0);
+            nav.add(button, c);
+        }
+        sidebar.add(nav, BorderLayout.NORTH);
+
+        JLabel footer = UiTheme.mutedLabel("<html><div width='150'>Phantom Client<br>1.21.1 + 1.8.9<br>Fabric / Forge / NeoForge</div></html>");
+        footer.setBorder(BorderFactory.createEmptyBorder(10, 14, 4, 4));
+        sidebar.add(footer, BorderLayout.SOUTH);
+        return sidebar;
+    }
+
+    private JComponent buildFooter() {
+        JPanel footer = new JPanel(new BorderLayout(14, 6));
+        footer.setBackground(UiTheme.PANEL_ALT);
+        footer.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, UiTheme.BORDER),
+                BorderFactory.createEmptyBorder(9, 14, 9, 14)));
+
+        JPanel actions = new JPanel();
+        actions.setOpaque(false);
+        actions.setLayout(new BoxLayout(actions, BoxLayout.X_AXIS));
+        launchButton = UiTheme.button("Launch Minecraft");
+        stopButton = UiTheme.dangerButton("Stop");
+        stopButton.setEnabled(false);
+        launchButton.addActionListener(e -> startLaunch());
+        stopButton.addActionListener(e -> stopLaunch());
+        actions.add(launchButton);
+        actions.add(Box.createHorizontalStrut(8));
+        actions.add(stopButton);
+        footer.add(actions, BorderLayout.WEST);
+
+        JPanel center = new JPanel(new BorderLayout(0, 3));
+        center.setOpaque(false);
+        statusLabel = new JLabel("Ready");
+        statusLabel.setForeground(UiTheme.TEXT);
+        progressBar = new JProgressBar(0, 100);
+        progressBar.setStringPainted(true);
+        progressBar.setForeground(UiTheme.ACCENT);
+        center.add(statusLabel, BorderLayout.NORTH);
+        center.add(progressBar, BorderLayout.SOUTH);
+        footer.add(center, BorderLayout.CENTER);
+        return footer;
+    }
+
+    private void showSection(String section) {
+        if (section == null || section.isBlank()) {
+            return;
+        }
+        currentSection = section;
+        contentPanel.removeAll();
+        JComponent view = sectionViews.computeIfAbsent(section, key -> switch (key) {
+            case "Account" -> buildAccountTab();
+            case "Client" -> buildClientTab();
+            case "Mods" -> modsPanel;
+            case "Profiles" -> buildProfilesTab();
+            case "Diagnostics" -> buildDiagnosticsTab();
+            default -> buildLaunchTab();
+        });
+        contentPanel.add(view, BorderLayout.CENTER);
+        contentPanel.revalidate();
+        contentPanel.repaint();
+        for (Map.Entry<String, UiTheme.NavButton> entry : navButtons.entrySet()) {
+            entry.getValue().setActive(entry.getKey().equals(section));
+        }
     }
 
     private JComponent buildLaunchTab() {
         JPanel tab = new JPanel(new BorderLayout(12, 12));
         tab.setBackground(UiTheme.BG);
 
-        JPanel form = UiTheme.card("Launch settings");
+        JPanel top = new JPanel(new GridLayout(1, 2, 12, 12));
+        top.setOpaque(false);
+
+        JPanel configuration = UiTheme.card("Configuration");
+        configuration.setLayout(new BorderLayout(10, 10));
         versionCombo = new JComboBox<>();
         versionCombo.setRenderer(new DefaultListCellRenderer() {
             @Override
@@ -194,9 +341,13 @@ public final class LauncherApp extends JFrame {
                 return this;
             }
         });
-        versionCombo.addActionListener(e -> saveSettings());
+        versionCombo.addActionListener(e -> {
+            saveSettings();
+            refreshJavaStatus();
+            updatePreflight();
+        });
 
-        gameDirField = textField(config.gameDir, 26);
+        gameDirField = textField(config.gameDir, 22);
         gameDirField.addActionListener(e -> applyGameDirChange());
         gameDirField.addFocusListener(new FocusAdapter() {
             @Override
@@ -225,7 +376,7 @@ public final class LauncherApp extends JFrame {
         });
         ramLabel = UiTheme.mutedLabel("");
 
-        jvmField = textField(config.jvmArgs, 30);
+        jvmField = textField(config.jvmArgs, 24);
         jvmField.addFocusListener(new FocusAdapter() {
             @Override
             public void focusLost(FocusEvent e) {
@@ -233,61 +384,78 @@ public final class LauncherApp extends JFrame {
             }
         });
 
+        loaderCombo = new JComboBox<>(ModLoaderInstaller.Type.values());
+        loaderCombo.setSelectedItem(ModLoaderInstaller.Type.parse(config.modLoader));
+        loaderCombo.addActionListener(e -> {
+            saveSettings();
+            updatePreflight();
+        });
+        loaderVersionField = textField(config.loaderVersion, 12);
+        loaderVersionField.addFocusListener(new FocusAdapter() {
+            @Override
+            public void focusLost(FocusEvent e) {
+                saveSettings();
+            }
+        });
+        autoInstallBox = new JCheckBox("Auto-install on launch", config.autoInstallLoader);
+        autoInstallBox.setOpaque(false);
+        autoInstallBox.setForeground(UiTheme.TEXT);
+        autoInstallBox.addActionListener(e -> {
+            saveSettings();
+            updatePreflight();
+        });
+
         javaStatusLabel = UiTheme.mutedLabel("Checking Java runtime…");
         JButton findJavaButton = UiTheme.secondaryButton("Find Java…");
         findJavaButton.addActionListener(e -> chooseJava());
 
-        neoForgeLabel = UiTheme.mutedLabel(detectNeoForgeText());
-        JPanel grid = new JPanel(new GridBagLayout());
-        grid.setOpaque(false);
-        addRow(grid, 0, "Version", versionCombo);
-        addRow(grid, 1, "NeoForge", neoForgeLabel);
-        addRow(grid, 2, "Minecraft directory", withButton(gameDirField, browseGameDir));
-        addRow(grid, 3, "RAM", withLabel(ramSlider, ramLabel));
-        addRow(grid, 4, "Extra JVM arguments", jvmField);
-        addRow(grid, 5, "Java runtime", withButton(javaStatusLabel, findJavaButton));
-        form.add(grid, BorderLayout.CENTER);
-        tab.add(form, BorderLayout.NORTH);
+        JPanel settingsGrid = new JPanel(new GridBagLayout());
+        settingsGrid.setOpaque(false);
+        addRow(settingsGrid, 0, "Version", versionCombo);
+        addRow(settingsGrid, 1, "Minecraft directory", withButton(gameDirField, browseGameDir));
+        addRow(settingsGrid, 2, "RAM", withLabel(ramSlider, ramLabel));
+        addRow(settingsGrid, 3, "Java runtime", withButton(javaStatusLabel, findJavaButton));
+        addRow(settingsGrid, 4, "Extra JVM arguments", jvmField);
+        addRow(settingsGrid, 5, "Mod loader", loaderCombo);
+        addRow(settingsGrid, 6, "Loader version (blank = latest)", loaderVersionField);
+        addRow(settingsGrid, 7, "Install", autoInstallBox);
+        configuration.add(settingsGrid, BorderLayout.CENTER);
+        top.add(configuration);
 
-        JPanel actions = UiTheme.card("Launch");
-        statusLabel = new JLabel("Ready");
-        statusLabel.setForeground(UiTheme.TEXT);
-        progressBar = new JProgressBar(0, 100);
-        progressBar.setStringPainted(true);
-        progressBar.setForeground(UiTheme.ACCENT);
-        launchButton = UiTheme.button("Launch Minecraft");
-        stopButton = UiTheme.dangerButton("Stop");
-        stopButton.setEnabled(false);
-        launchButton.addActionListener(e -> startLaunch());
-        stopButton.addActionListener(e -> {
-            launcher.stop(console::appendSystem);
-            setStatus("Stopping game…", UiTheme.MUTED);
-        });
+        JPanel readiness = UiTheme.card("Launch readiness");
+        readiness.setLayout(new BorderLayout(10, 10));
+        JPanel checks = new JPanel(new GridBagLayout());
+        checks.setOpaque(false);
+        dirPreflight = UiTheme.chip("Checking…", UiTheme.MUTED);
+        javaPreflight = UiTheme.chip("Checking Java…", UiTheme.MUTED);
+        versionPreflight = UiTheme.chip("Checking version…", UiTheme.MUTED);
+        forgePreflight = UiTheme.chip("Checking loader…", UiTheme.MUTED);
+        loaderPreflight = UiTheme.chip("Auto-install off", UiTheme.MUTED);
+        accountPreflight = UiTheme.chip("Checking account…", UiTheme.MUTED);
+        addRow(checks, 0, "Directory", dirPreflight);
+        addRow(checks, 1, "Runtime", javaPreflight);
+        addRow(checks, 2, "Version", versionPreflight);
+        addRow(checks, 3, "Detected loader", forgePreflight);
+        addRow(checks, 4, "Loader install", loaderPreflight);
+        addRow(checks, 5, "Account", accountPreflight);
 
-        JPanel buttons = new JPanel();
-        buttons.setOpaque(false);
-        buttons.setLayout(new BoxLayout(buttons, BoxLayout.X_AXIS));
-        buttons.add(launchButton);
-        buttons.add(Box.createHorizontalStrut(8));
-        buttons.add(stopButton);
-        buttons.add(Box.createHorizontalGlue());
-        buttons.add(statusLabel);
+        JPanel checklist = new JPanel();
+        checklist.setOpaque(false);
+        checklist.setLayout(new BoxLayout(checklist, BoxLayout.Y_AXIS));
+        stageAuth = UiTheme.mutedLabel("○ Account");
+        stageFiles = UiTheme.mutedLabel("○ Verify and download files");
+        stageNatives = UiTheme.mutedLabel("○ Extract natives");
+        stageStart = UiTheme.mutedLabel("○ Start game");
+        checklist.add(stageAuth);
+        checklist.add(stageFiles);
+        checklist.add(stageNatives);
+        checklist.add(stageStart);
+        addRow(checks, 6, "Steps", checklist);
+        readiness.add(checks, BorderLayout.CENTER);
+        top.add(readiness);
+        tab.add(top, BorderLayout.NORTH);
 
-        JPanel actionGrid = new JPanel(new GridBagLayout());
-        actionGrid.setOpaque(false);
-        GridBagConstraints c = baseConstraints();
-        c.gridx = 0;
-        c.gridy = 0;
-        c.weightx = 1;
-        c.fill = GridBagConstraints.HORIZONTAL;
-        actionGrid.add(progressBar, c);
-        c.gridy = 1;
-        c.insets = new Insets(12, 0, 0, 0);
-        actionGrid.add(buttons, c);
-        actions.add(actionGrid, BorderLayout.CENTER);
-        tab.add(actions, BorderLayout.CENTER);
-
-        JPanel help = UiTheme.card("Troubleshooting");
+        helpPanel = UiTheme.card("Troubleshooting");
         hintArea = new JTextArea(TROUBLESHOOTING);
         hintArea.setEditable(false);
         hintArea.setLineWrap(true);
@@ -296,8 +464,23 @@ public final class LauncherApp extends JFrame {
         hintArea.setBackground(UiTheme.PANEL);
         hintArea.setForeground(UiTheme.MUTED);
         hintArea.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-        help.add(new JScrollPane(hintArea), BorderLayout.CENTER);
-        tab.add(help, BorderLayout.SOUTH);
+        helpPanel.add(new JScrollPane(hintArea), BorderLayout.CENTER);
+        helpPanel.setVisible(false);
+        helpToggle = UiTheme.secondaryButton("Show troubleshooting");
+        helpToggle.addActionListener(e -> {
+            boolean show = !helpPanel.isVisible();
+            helpPanel.setVisible(show);
+            helpToggle.setText(show ? "Hide troubleshooting" : "Show troubleshooting");
+            tab.revalidate();
+        });
+        JPanel helpArea = new JPanel(new BorderLayout(0, 6));
+        helpArea.setOpaque(false);
+        JPanel helpBar = new JPanel();
+        helpBar.setOpaque(false);
+        helpBar.add(helpToggle);
+        helpArea.add(helpBar, BorderLayout.NORTH);
+        helpArea.add(helpPanel, BorderLayout.CENTER);
+        tab.add(helpArea, BorderLayout.CENTER);
 
         JScrollPane scroll = new JScrollPane(tab);
         scroll.setBorder(null);
@@ -338,6 +521,22 @@ public final class LauncherApp extends JFrame {
         verificationField.setEditable(false);
         addRow(fields, 0, "Device code", userCodeField);
         addRow(fields, 1, "Verification page", verificationField);
+        clientIdField = textField(config.msClientId, 30);
+        clientIdField.addFocusListener(new FocusAdapter() {
+            @Override
+            public void focusLost(FocusEvent e) {
+                saveSettings();
+            }
+        });
+        JButton applyClientId = UiTheme.secondaryButton("Apply client ID");
+        applyClientId.addActionListener(e -> {
+            saveSettings();
+            setStatus(config.msClientId.isBlank()
+                    ? "Using default OAuth client ID" : "OAuth client ID saved", UiTheme.SUCCESS);
+        });
+        addRow(fields, 2, "OAuth client ID", withButton(clientIdField, applyClientId));
+        addRow(fields, 3, "Tip", UiTheme.mutedLabel(
+                "Leave blank to use the MinecraftAuth default client ID."));
 
         loginButton = UiTheme.button("Sign in with Microsoft");
         cancelAuthButton = UiTheme.dangerButton("Cancel sign-in");
@@ -496,18 +695,20 @@ public final class LauncherApp extends JFrame {
         addRow(grid, 0, "Profiles", profileCombo);
         addRow(grid, 1, "Actions", row);
         addRow(grid, 2, "Tip", UiTheme.mutedLabel(
-                "Profiles store version, RAM, JVM arguments and game directory in launcher.json."));
+                "Profiles store version, mod loader, auto-install flag, RAM, JVM arguments and game directory."));
         card.add(grid, BorderLayout.CENTER);
         wrapper.add(card, BorderLayout.NORTH);
         return wrapper;
     }
 
-    private JPanel buildConsoleTab() {
-        JPanel tab = new JPanel(new BorderLayout(8, 8));
+    private JComponent buildDiagnosticsTab() {
+        JPanel tab = new JPanel(new BorderLayout(12, 12));
         tab.setBackground(UiTheme.BG);
-        tab.add(console, BorderLayout.CENTER);
-        JPanel buttons = new JPanel();
-        buttons.setOpaque(false);
+
+        JPanel consoleCard = UiTheme.card("Live console");
+        consoleCard.add(console, BorderLayout.CENTER);
+        JPanel consoleButtons = new JPanel();
+        consoleButtons.setOpaque(false);
         JButton clear = UiTheme.secondaryButton("Clear console");
         clear.addActionListener(e -> console.clear());
         JButton copy = UiTheme.secondaryButton("Copy console");
@@ -516,19 +717,15 @@ public final class LauncherApp extends JFrame {
                     .setContents(new StringSelection(console.text()), null);
             setStatus("Console copied", UiTheme.SUCCESS);
         });
-        buttons.add(clear);
-        buttons.add(Box.createHorizontalStrut(8));
-        buttons.add(copy);
-        tab.add(buttons, BorderLayout.SOUTH);
-        return tab;
-    }
+        consoleButtons.add(clear);
+        consoleButtons.add(Box.createHorizontalStrut(8));
+        consoleButtons.add(copy);
+        consoleCard.add(consoleButtons, BorderLayout.SOUTH);
 
-    private JPanel buildLogsTab() {
-        JPanel tab = new JPanel(new BorderLayout(8, 8));
-        tab.setBackground(UiTheme.BG);
-        tab.add(errorLog, BorderLayout.CENTER);
-        JPanel buttons = new JPanel();
-        buttons.setOpaque(false);
+        JPanel logsCard = UiTheme.card("Crash reports and diagnostics");
+        logsCard.add(errorLog, BorderLayout.CENTER);
+        JPanel logButtons = new JPanel();
+        logButtons.setOpaque(false);
         JButton openCrash = UiTheme.button("Open latest crash report");
         openCrash.addActionListener(e -> {
             Path crash = errorLog.latestCrashReport();
@@ -541,11 +738,17 @@ public final class LauncherApp extends JFrame {
         });
         JButton refresh = UiTheme.secondaryButton("Refresh logs");
         refresh.addActionListener(e -> errorLog.refresh());
-        buttons.add(openCrash);
-        buttons.add(Box.createHorizontalStrut(8));
-        buttons.add(refresh);
-        tab.add(buttons, BorderLayout.SOUTH);
-        return tab;
+        logButtons.add(openCrash);
+        logButtons.add(Box.createHorizontalStrut(8));
+        logButtons.add(refresh);
+        logsCard.add(logButtons, BorderLayout.SOUTH);
+
+        tab.add(consoleCard, BorderLayout.CENTER);
+        tab.add(logsCard, BorderLayout.SOUTH);
+        JScrollPane scroll = new JScrollPane(tab);
+        scroll.setBorder(null);
+        scroll.getViewport().setBackground(UiTheme.BG);
+        return scroll;
     }
 
     private JPanel formPanel() {
@@ -595,33 +798,138 @@ public final class LauncherApp extends JFrame {
     }
 
     private void refreshVersions() {
+        if (versionWorker != null && !versionWorker.isDone()) {
+            versionWorker.cancel(true);
+        }
+        versionPreflightColor(UiTheme.MUTED, "Scanning versions…");
         String previous = config.selectedVersion;
-        List<MinecraftInstall.VersionEntry> entries = install.detectVersions();
-        versionCombo.removeAllItems();
-        for (MinecraftInstall.VersionEntry entry : entries) {
-            versionCombo.addItem(entry);
-        }
-        boolean found = false;
-        for (int i = 0; i < versionCombo.getItemCount(); i++) {
-            if (versionCombo.getItemAt(i).id.equals(previous)) {
-                versionCombo.setSelectedIndex(i);
-                found = true;
-                break;
+        MinecraftInstall currentInstall = install;
+        versionWorker = new SwingWorker<InstallScan, Void>() {
+            @Override
+            protected InstallScan doInBackground() {
+                List<MinecraftInstall.VersionEntry> entries = currentInstall.detectVersions();
+                MinecraftInstall.NeoForgeInfo neoForge = currentInstall.detectNeoForge();
+                return new InstallScan(entries, neoForge);
             }
-        }
-        if (!found && versionCombo.getItemCount() > 0) {
-            versionCombo.setSelectedIndex(0);
-            config.selectedVersion = versionCombo.getItemAt(0).id;
-        }
-        neoForgeLabel.setText(detectNeoForgeText());
+
+            @Override
+            protected void done() {
+                if (isCancelled() || currentInstall != install) {
+                    return;
+                }
+                try {
+                    InstallScan scan = get();
+                    neoForgeText = scan.neoForge.summary();
+                    versionCombo.removeAllItems();
+                    for (MinecraftInstall.VersionEntry entry : scan.entries) {
+                        versionCombo.addItem(entry);
+                    }
+                    boolean found = false;
+                    for (int i = 0; i < versionCombo.getItemCount(); i++) {
+                        if (versionCombo.getItemAt(i).id.equals(previous)) {
+                            versionCombo.setSelectedIndex(i);
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (!found && versionCombo.getItemCount() > 0) {
+                        versionCombo.setSelectedIndex(0);
+                        config.selectedVersion = versionCombo.getItemAt(0).id;
+                    }
+                    updatePreflight();
+                } catch (Exception e) {
+                    versionPreflightColor(UiTheme.DANGER_HOVER, "Could not scan versions");
+                    console.appendError("Version scan failed: " + e.getMessage());
+                }
+            }
+        };
+        versionWorker.execute();
     }
 
-    private String detectNeoForgeText() {
-        String text = install.detectNeoForge().summary();
-        return "<html>" + html(text) + "</html>";
+    private void versionPreflightColor(Color color, String text) {
+        if (versionPreflight != null) {
+            UiTheme.updateChip(versionPreflight, text, color);
+        }
+    }
+
+    private void updatePreflight() {
+        if (dirPreflight == null) {
+            return;
+        }
+        Path dir = config.gameDirPath();
+        boolean dirOk = Files.isDirectory(dir);
+        UiTheme.updateChip(dirPreflight,
+                dirOk ? "Game directory ready" : "Game directory missing",
+                dirOk ? UiTheme.SUCCESS : new Color(0xFFD166));
+
+        int requiredJava = requiredJavaMajor();
+        boolean javaOk = javaProbe.executable() != null && JavaRuntime.supports(javaProbe.version(), requiredJava);
+        UiTheme.updateChip(javaPreflight,
+                javaOk ? "Java " + requiredJava + "+ ready" : "Java " + requiredJava + "+ needed",
+                javaOk ? UiTheme.SUCCESS : UiTheme.DANGER_HOVER);
+
+        MinecraftInstall.VersionEntry selected = selectedVersion();
+        if (selected == null) {
+            UiTheme.updateChip(versionPreflight, "Select a version", UiTheme.MUTED);
+        } else {
+            UiTheme.updateChip(versionPreflight,
+                    selected.id + (selected.installed ? " installed" : " downloads on launch"),
+                    selected.installed ? UiTheme.SUCCESS : new Color(0xFFD166));
+        }
+
+        String versionForLoader = selected == null ? config.selectedVersion : selected.id;
+        ModLoaderInstaller.Type loaderType = ModLoaderInstaller.Type.parse(config.modLoader);
+        List<String> detected = loaderInstaller == null
+                ? List.of() : loaderInstaller.installedVersions(loaderType, versionForLoader);
+        String detectedText = detected.isEmpty()
+                ? (loaderType == ModLoaderInstaller.Type.NONE
+                        ? (neoForgeText == null ? "No loader selected" : neoForgeText)
+                        : loaderType.display() + ": not installed")
+                : loaderType.display() + ": " + detected.get(0)
+                        + (detected.size() > 1 ? " (+" + (detected.size() - 1) + " more)" : "");
+        boolean detectedOk = !detected.isEmpty()
+                || (loaderType == ModLoaderInstaller.Type.NONE && neoForgeText != null
+                && !neoForgeText.toLowerCase().contains("not detected"));
+        UiTheme.updateChip(forgePreflight, detectedText, detectedOk ? UiTheme.SUCCESS : UiTheme.MUTED);
+
+        String loaderInstallText;
+        Color loaderInstallColor;
+        if (loaderType == ModLoaderInstaller.Type.NONE) {
+            loaderInstallText = "Not selected";
+            loaderInstallColor = UiTheme.MUTED;
+        } else if (!config.autoInstallLoader) {
+            loaderInstallText = loaderType.display() + " selected • auto-install off";
+            loaderInstallColor = new Color(0xFFD166);
+        } else if (!detected.isEmpty()) {
+            loaderInstallText = loaderType.display() + " ready";
+            loaderInstallColor = UiTheme.SUCCESS;
+        } else {
+            loaderInstallText = "Will install " + loaderType.display() + " on launch";
+            loaderInstallColor = new Color(0xFFD166);
+        }
+        UiTheme.updateChip(loaderPreflight, loaderInstallText, loaderInstallColor);
+
+        boolean signedIn = session != null && !session.isExpired();
+        boolean hasToken = config.refreshToken != null && !config.refreshToken.isBlank();
+        if (signedIn) {
+            UiTheme.updateChip(accountPreflight, "Signed in as " + session.name, UiTheme.SUCCESS);
+        } else if (hasToken) {
+            UiTheme.updateChip(accountPreflight, "Saved session can refresh", new Color(0xFFD166));
+        } else {
+            UiTheme.updateChip(accountPreflight, "Sign in required", UiTheme.DANGER_HOVER);
+        }
+    }
+
+    private int requiredJavaMajor() {
+        MinecraftInstall.VersionEntry selected = selectedVersion();
+        return JavaRuntime.minimumMajorForMinecraft(
+                selected == null ? config.selectedVersion : selected.id);
     }
 
     private void refreshProfiles() {
+        if (profileCombo == null) {
+            return;
+        }
         String previous = config.activeProfile;
         profileCombo.removeAllItems();
         for (LauncherConfig.Profile profile : config.profiles) {
@@ -652,7 +960,7 @@ public final class LauncherApp extends JFrame {
         new SwingWorker<JavaRuntime.Probe, Void>() {
             @Override
             protected JavaRuntime.Probe doInBackground() {
-                return JavaRuntime.detect(config.javaPath);
+                return JavaRuntime.detect(config.javaPath, requiredJavaMajor());
             }
 
             @Override
@@ -663,6 +971,7 @@ public final class LauncherApp extends JFrame {
                     javaProbe = JavaRuntime.Probe.missing();
                 }
                 updateJavaLabel();
+                updatePreflight();
             }
         }.execute();
     }
@@ -672,14 +981,16 @@ public final class LauncherApp extends JFrame {
             return;
         }
         JavaRuntime.Probe probe = javaProbe;
-        String color = probe.valid() ? "#67E6AE" : "#FF8A8A";
+        int required = requiredJavaMajor();
+        boolean ok = probe.executable() != null && JavaRuntime.supports(probe.version(), required);
+        String color = ok ? "#67E6AE" : "#FF8A8A";
         javaStatusLabel.setText("<html><div width='430' style='color:" + color + "'>"
-                + html(probe.display()) + "</div></html>");
+                + html(probe.display(required)) + "</div></html>");
     }
 
     private void chooseJava() {
         JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle("Find Java executable (Java 21 or newer)");
+        chooser.setDialogTitle("Find Java executable");
         Path initial = null;
         try {
             if (!config.javaPath.isBlank()) {
@@ -699,10 +1010,13 @@ public final class LauncherApp extends JFrame {
             showError("Not a Java executable: " + chosen);
             return;
         }
-        JavaRuntime.Probe probe = JavaRuntime.probe(chosen.toString());
-        if (!probe.valid()) {
+        int required = requiredJavaMajor();
+        JavaRuntime.Probe probe = JavaRuntime.probe(chosen.toString(), required);
+        boolean ok = JavaRuntime.supports(probe.version(), required);
+        if (!ok) {
             int answer = JOptionPane.showConfirmDialog(this,
-                    "This executable does not report Java 21 or newer:\n" + probe.display()
+                    "This executable does not report Java " + required + " or newer:\n"
+                            + probe.display(required)
                             + "\n\nSave it anyway?", "Java version check",
                     JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
             if (answer != JOptionPane.YES_OPTION) {
@@ -713,8 +1027,9 @@ public final class LauncherApp extends JFrame {
         config.save();
         javaProbe = probe;
         updateJavaLabel();
-        setStatus("Java runtime set: " + probe.display(), probe.valid() ? UiTheme.SUCCESS : UiTheme.DANGER_HOVER);
-        console.appendSystem("Selected Java runtime: " + probe.display());
+        updatePreflight();
+        setStatus("Java runtime set: " + probe.display(required), ok ? UiTheme.SUCCESS : UiTheme.DANGER_HOVER);
+        console.appendSystem("Selected Java runtime: " + probe.display(required));
     }
 
     private void saveSettings() {
@@ -734,8 +1049,21 @@ public final class LauncherApp extends JFrame {
         if (gameDirField != null) {
             config.gameDir = gameDirField.getText().trim();
         }
+        if (loaderCombo != null && loaderCombo.getSelectedItem() instanceof ModLoaderInstaller.Type type) {
+            config.modLoader = type.name();
+        }
+        if (loaderVersionField != null) {
+            config.loaderVersion = loaderVersionField.getText().trim();
+        }
+        if (autoInstallBox != null) {
+            config.autoInstallLoader = autoInstallBox.isSelected();
+        }
+        if (clientIdField != null) {
+            config.msClientId = clientIdField.getText().trim();
+        }
         authService.setClientId(config.msClientId);
         config.save();
+        updatePreflight();
     }
 
     private void persistUi() {
@@ -746,11 +1074,13 @@ public final class LauncherApp extends JFrame {
         saveSettings();
         install = new MinecraftInstall(config.gameDirPath(), console::appendSystem);
         modManager = new ModManager(config.gameDirPath());
+        loaderInstaller = new ModLoaderInstaller(config.gameDirPath(), console::appendSystem);
         errorLog.setGameDir(config.gameDirPath());
         modsPanel.setGameDir(config.gameDirPath());
         refreshVersions();
         refreshModState();
         console.appendSystem("Minecraft directory set to " + config.gameDirPath());
+        updatePreflight();
     }
 
     private void setStatus(String message, Color color) {
@@ -763,10 +1093,57 @@ public final class LauncherApp extends JFrame {
     private void setProgress(int percent, String message) {
         if (progressBar == null) {
             return;
-       }
-        int value = Math.max(0, Math.min(100, percent));
+        }
+        LaunchProgress progress = LaunchProgress.of(percent, message);
+        int value = Math.max(0, Math.min(100, progress.percent()));
         progressBar.setValue(value);
-        progressBar.setString(message == null ? value + "%" : message);
+        progressBar.setString(progress.display());
+        updateStageIndicators(progress.stage());
+    }
+
+    private void updateStageIndicators(String stage) {
+        String s = stage == null ? "" : stage.toLowerCase();
+        if (stageAuth == null) {
+            return;
+        }
+        if (s.contains("account") || s.contains("refresh") || s.contains("sign")) {
+            setStage(stageAuth, "● Account");
+            setStage(stageFiles, "○ Verify and download files");
+            setStage(stageNatives, "○ Extract natives");
+            setStage(stageStart, "○ Start game");
+        } else if (s.contains("check") || s.contains("download") || s.contains("resolving")
+                || s.contains("loader")) {
+            setStage(stageAuth, "✓ Account");
+            setStage(stageFiles, "● Verify and download files");
+            setStage(stageNatives, "○ Extract natives");
+            setStage(stageStart, "○ Start game");
+        } else if (s.contains("extract")) {
+            setStage(stageAuth, "✓ Account");
+            setStage(stageFiles, "✓ Verify and download files");
+            setStage(stageNatives, "● Extract natives");
+            setStage(stageStart, "○ Start game");
+        } else if (s.contains("start") || s.contains("running")) {
+            setStage(stageAuth, "✓ Account");
+            setStage(stageFiles, "✓ Verify and download files");
+            setStage(stageNatives, "✓ Extract natives");
+            setStage(stageStart, "● Start game");
+        } else if (launchState == LaunchState.IDLE) {
+            setStage(stageAuth, "○ Account");
+            setStage(stageFiles, "○ Verify and download files");
+            setStage(stageNatives, "○ Extract natives");
+            setStage(stageStart, "○ Start game");
+        }
+    }
+
+    private static void setStage(JLabel label, String text) {
+        label.setText(text);
+        if (text.startsWith("●")) {
+            label.setForeground(UiTheme.ACCENT);
+        } else if (text.startsWith("✓")) {
+            label.setForeground(UiTheme.SUCCESS);
+        } else {
+            label.setForeground(UiTheme.MUTED);
+        }
     }
 
     private void showError(String message) {
@@ -778,7 +1155,7 @@ public final class LauncherApp extends JFrame {
     }
 
     private void startLaunch() {
-        if (launcher.isRunning() || (launchWorker != null && !launchWorker.isDone())) {
+        if (launcher.isRunning() || launchState == LaunchState.PREPARING || launchState == LaunchState.STARTING) {
             showError("Minecraft is already launching or running.");
             return;
         }
@@ -793,25 +1170,30 @@ public final class LauncherApp extends JFrame {
         MinecraftInstall.VersionEntry selected = selectedVersion();
         if (selected == null || selected.id.isBlank()) {
             showError("Select a Minecraft version first.");
+            showSection("Launch");
             return;
         }
         config.selectedVersion = selected.id;
         config.save();
 
-        JavaRuntime.Probe probe = JavaRuntime.detect(config.javaPath);
+        int requiredJava = JavaRuntime.minimumMajorForMinecraft(selected.id);
+        JavaRuntime.Probe probe = JavaRuntime.detect(config.javaPath, requiredJava);
         javaProbe = probe;
         updateJavaLabel();
-        if (!probe.valid()) {
+        updatePreflight();
+        if (!JavaRuntime.supports(probe.version(), requiredJava)) {
             int answer = JOptionPane.showConfirmDialog(this,
-                    "No Java 21+ runtime was found (or the selected one is too old):\n" + probe.display()
-                            + "\n\nMinecraft 1.21.1 needs Java 21. Launch anyway?",
+                    "No Java " + requiredJava + "+ runtime was found (or the selected one is too old):\n"
+                            + probe.display(requiredJava)
+                            + "\n\n" + selected.id + " needs Java " + requiredJava + ". Launch anyway?",
                     "Java runtime warning", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
             if (answer != JOptionPane.YES_OPTION) {
-                setStatus("Launch cancelled: Java 21+ required", UiTheme.MUTED);
+                setStatus("Launch cancelled: Java " + requiredJava + "+ required", UiTheme.MUTED);
                 return;
             }
-            console.appendSystem("Warning: launching without a verified Java 21+ runtime.");
+            console.appendSystem("Warning: launching without a verified Java " + requiredJava + "+ runtime.");
         }
+
         int launchRam = LauncherConfig.clampRam(config.ramMb);
         if (launchRam != config.ramMb) {
             config.setRamMb(launchRam);
@@ -829,48 +1211,105 @@ public final class LauncherApp extends JFrame {
                 return;
             }
         }
-        String launchJava = probe.executable();
 
+        if ((session == null || session.isExpired()) && (config.refreshToken == null || config.refreshToken.isBlank())) {
+            showError("Not signed in. Use Account -> Sign in with Microsoft.");
+            showSection("Account");
+            return;
+        }
+
+        String launchJava = probe.executable();
         launchButton.setEnabled(false);
-        stopButton.setEnabled(false);
+        stopButton.setEnabled(true);
+        launchState = LaunchState.PREPARING;
+        lastProgressStage = "";
         setStatus("Preparing launch…", UiTheme.ACCENT);
-        setProgress(0, "Preparing…");
+        setProgress(0, "Preparing|Checking launch requirements");
         console.appendSystem("Preparing " + selected.id + " …");
         String extraJvm = config.jvmArgs;
-        String versionId = config.selectedVersion;
+        ModLoaderInstaller.Type loaderType = ModLoaderInstaller.Type.parse(config.modLoader);
+        String requestedLoaderVersion = config.loaderVersion;
+        boolean autoInstallLoader = config.autoInstallLoader;
+        AtomicReference<String> launchVersion = new AtomicReference<>(config.selectedVersion);
         AtomicReference<AuthResult> refreshed = new AtomicReference<>();
 
-        launchWorker = new SwingWorker<Integer, LaunchUpdate>() {
+        launchWorker = new SwingWorker<Integer, LaunchProgress>() {
             @Override
             protected Integer doInBackground() throws Exception {
-                AuthResult usable = session;
-                if (usable == null || usable.isExpired()) {
-                    publish(new LaunchUpdate(1, "Refreshing Microsoft session…"));
-                    usable = authService.refresh(config.refreshToken);
-                    session = usable;
-                    refreshed.set(usable);
-                    config.refreshToken = usable.refreshToken;
-                    config.save();
+                BooleanSupplier cancelled = () -> isCancelled() || Thread.currentThread().isInterrupted();
+                ExecutorService authPool = null;
+                Future<AuthResult> authFuture = null;
+                try {
+                    AuthResult usable = session;
+                    if (usable == null || usable.isExpired()) {
+                        publish(new LaunchProgress(2, "Account", "Refreshing Microsoft session"));
+                        authPool = Executors.newSingleThreadExecutor(r -> {
+                            Thread t = new Thread(r, "phantom-auth-refresh");
+                            t.setDaemon(true);
+                            return t;
+                        });
+                        authFuture = authPool.submit(() -> authService.refresh(config.refreshToken));
+                    }
+
+                    MinecraftInstall.Progress progress = (percent, message) ->
+                            publish(LaunchProgress.of(percent, message));
+                    if (autoInstallLoader && loaderType != ModLoaderInstaller.Type.NONE) {
+                        publish(new LaunchProgress(1, "Loader", "Preparing " + loaderType.display()));
+                        ModLoaderInstaller.Result loaderResult = loaderInstaller.ensureInstalled(
+                                loaderType, selected.id, requestedLoaderVersion, progress, cancelled, null);
+                        launchVersion.set(loaderResult.versionId());
+                        config.selectedVersion = loaderResult.versionId();
+                        config.save();
+                        SwingUtilities.invokeLater(() -> {
+                            refreshVersions();
+                            updatePreflight();
+                        });
+                    }
+                    MinecraftInstall.ResolvedVersion resolved = install.resolveVersion(launchVersion.get(), progress);
+                    if (usable == null || usable.isExpired()) {
+                        usable = authFuture.get();
+                        session = usable;
+                        refreshed.set(usable);
+                        config.refreshToken = usable.refreshToken;
+                        config.save();
+                        SwingUtilities.invokeLater(() -> {
+                            updateAuthLabel();
+                            updatePreflight();
+                        });
+                    }
+                    MinecraftInstall.Preparation preparation = install.prepare(
+                            resolved, usable, launchRam, extraJvm, progress, cancelled, launchJava);
+                    throwIfCancelled(cancelled);
+                    launchState = LaunchState.STARTING;
+                    publish(new LaunchProgress(99, "Starting", "Game process"));
+                    launcher.start(preparation,
+                            line -> appendGameLine(line),
+                            line -> console.append(line, ConsolePanel.Kind.ERROR),
+                            console::appendSystem);
+                    launchState = LaunchState.RUNNING;
+                    SwingUtilities.invokeLater(() -> {
+                        stopButton.setEnabled(true);
+                        setStatus("Minecraft running", UiTheme.SUCCESS);
+                    });
+                    return launcher.waitFor();
+                } finally {
+                    if (authFuture != null && !authFuture.isDone()) {
+                        authFuture.cancel(true);
+                    }
+                    if (authPool != null) {
+                        authPool.shutdownNow();
+                    }
                 }
-                MinecraftInstall.Progress progress = (percent, message) ->
-                        publish(new LaunchUpdate(percent, message));
-                MinecraftInstall.ResolvedVersion resolved = install.resolveVersion(versionId, progress);
-                MinecraftInstall.Preparation preparation = install.prepare(
-                        resolved, usable, launchRam, extraJvm, progress, () -> false, launchJava);
-                SwingUtilities.invokeLater(() -> stopButton.setEnabled(true));
-                publish(new LaunchUpdate(99, "Starting process…"));
-                launcher.start(preparation,
-                        line -> appendGameLine(line),
-                        line -> console.append(line, ConsolePanel.Kind.ERROR),
-                        console::appendSystem);
-                return launcher.waitFor();
             }
 
             @Override
-            protected void process(List<LaunchUpdate> chunks) {
-                LaunchUpdate last = chunks.get(chunks.size() - 1);
-                LauncherApp.this.setProgress(last.percent, last.message);
-                console.appendSystem(last.message);
+            protected void process(List<LaunchProgress> chunks) {
+                LaunchProgress last = chunks.get(chunks.size() - 1);
+                LauncherApp.this.setProgress(last.percent(), last.display());
+                if (!last.stage().equals(lastProgressStage) || last.percent() >= 99) {
+                    console.appendSystem(last.display());
+                    lastProgressStage = last.stage();
+                }
             }
 
             @Override
@@ -878,34 +1317,67 @@ public final class LauncherApp extends JFrame {
                 launchButton.setEnabled(true);
                 stopButton.setEnabled(false);
                 LauncherApp.this.setProgress(100, "Idle");
+                launchState = LaunchState.IDLE;
                 try {
                     int exit = get();
                     AuthResult result = refreshed.get();
                     if (result != null) {
                         updateAuthLabel();
+                        updatePreflight();
                     }
                     setStatus("Game exited (code " + exit + ")", exit == 0 ? UiTheme.SUCCESS : UiTheme.MUTED);
                     console.appendSystem("Minecraft exited with code " + exit + ".");
                     errorLog.refresh();
                     if (exit != 0) {
                         hintArea.setText("Game exited with code " + exit + ".\n\n" + TROUBLESHOOTING);
+                        showSection("Diagnostics");
                     }
                 } catch (CancellationException e) {
                     setStatus("Launch cancelled", UiTheme.MUTED);
                 } catch (Exception e) {
-                    tabs.setSelectedIndex(0);
                     Throwable cause = e.getCause() == null ? e : e.getCause();
                     String message = cause.getMessage() == null
                             ? cause.getClass().getSimpleName() : cause.getMessage();
-                    showError("Launch failed: " + message);
-                    if (message.toLowerCase().contains("refresh")
-                            || message.toLowerCase().contains("sign in")) {
-                        tabs.setSelectedIndex(1);
+                    boolean cancelled = isCancelled()
+                            || (cause instanceof IOException ioe && ioe.getMessage() != null
+                            && ioe.getMessage().toLowerCase().contains("cancelled"));
+                    if (cancelled) {
+                        setStatus("Launch cancelled", UiTheme.MUTED);
+                        console.appendSystem("Launch preparation cancelled.");
+                    } else {
+                        showSection(message.toLowerCase().contains("sign in")
+                                || message.toLowerCase().contains("refresh") ? "Account" : "Launch");
+                        showError("Launch failed: " + message);
                     }
+                } finally {
+                    updatePreflight();
                 }
             }
         };
         launchWorker.execute();
+    }
+
+    private void stopLaunch() {
+        if (launchWorker != null && !launchWorker.isDone()) {
+            launchState = LaunchState.STOPPING;
+            stopButton.setEnabled(false);
+            launchWorker.cancel(true);
+            launcher.stop(console::appendSystem);
+            setStatus("Stopping launch…", UiTheme.MUTED);
+            console.appendSystem("Launch/stop requested.");
+            return;
+        }
+        if (launcher.isRunning()) {
+            launchState = LaunchState.STOPPING;
+            launcher.stop(console::appendSystem);
+            setStatus("Stopping game…", UiTheme.MUTED);
+        }
+    }
+
+    private static void throwIfCancelled(BooleanSupplier cancelled) throws IOException {
+        if (cancelled != null && cancelled.getAsBoolean()) {
+            throw new IOException("Launch preparation cancelled");
+        }
     }
 
     private void appendGameLine(String line) {
@@ -923,6 +1395,11 @@ public final class LauncherApp extends JFrame {
 
     private void startDeviceLogin() {
         if (authWorker != null && !authWorker.isDone()) {
+            return;
+        }
+        if (loginButton == null || cancelAuthButton == null || authLabel == null
+                || userCodeField == null || verificationField == null) {
+            showSection("Account");
             return;
         }
         session = null;
@@ -982,10 +1459,16 @@ public final class LauncherApp extends JFrame {
         if (authWorker != null) {
             authWorker.cancel(true);
         }
-        cancelAuthButton.setEnabled(false);
-        loginButton.setEnabled(true);
-        authLabel.setText("Sign-in cancelled.");
-        authLabel.setForeground(UiTheme.MUTED);
+        if (cancelAuthButton != null) {
+            cancelAuthButton.setEnabled(false);
+        }
+        if (loginButton != null) {
+            loginButton.setEnabled(true);
+        }
+        if (authLabel != null) {
+            authLabel.setText("Sign-in cancelled.");
+            authLabel.setForeground(UiTheme.MUTED);
+        }
     }
 
     private void refreshSession(boolean interactive) {
@@ -1000,8 +1483,10 @@ public final class LauncherApp extends JFrame {
         if (refreshWorker != null && !refreshWorker.isDone()) {
             return;
         }
-        refreshSessionButton.setEnabled(false);
-        if (interactive) {
+        if (refreshSessionButton != null) {
+            refreshSessionButton.setEnabled(false);
+        }
+        if (interactive && authLabel != null) {
             authLabel.setText("Refreshing session…");
             authLabel.setForeground(UiTheme.ACCENT);
         }
@@ -1013,7 +1498,9 @@ public final class LauncherApp extends JFrame {
 
             @Override
             protected void done() {
-                refreshSessionButton.setEnabled(true);
+                if (refreshSessionButton != null) {
+                    refreshSessionButton.setEnabled(true);
+                }
                 try {
                     AuthResult result = get();
                     session = result;
@@ -1045,8 +1532,12 @@ public final class LauncherApp extends JFrame {
         session = null;
         config.refreshToken = "";
         config.save();
-        userCodeField.setText("—");
-        verificationField.setText("—");
+        if (userCodeField != null) {
+            userCodeField.setText("—");
+        }
+        if (verificationField != null) {
+            verificationField.setText("—");
+        }
         updateAuthLabel();
         setStatus("Signed out", UiTheme.MUTED);
     }
@@ -1059,16 +1550,30 @@ public final class LauncherApp extends JFrame {
             authLabel.setText("<html><div width='650' style='color:#67E6AE'>Signed in as <b>"
                     + html(session.name) + "</b> — UUID " + html(session.uuid) + "</div></html>");
             authLabel.setForeground(UiTheme.TEXT);
+            if (accountChip != null) {
+                UiTheme.updateChip(accountChip, "ACCOUNT  •  " + session.name, UiTheme.SUCCESS);
+            }
         } else if (config.refreshToken != null && !config.refreshToken.isBlank()) {
             authLabel.setText("Saved refresh token found. Press Refresh session or Launch Minecraft.");
             authLabel.setForeground(UiTheme.MUTED);
+            if (accountChip != null) {
+                UiTheme.updateChip(accountChip, "ACCOUNT  •  Saved session", new Color(0xFFD166));
+            }
         } else {
             authLabel.setText("Not signed in. No password is ever required.");
             authLabel.setForeground(UiTheme.MUTED);
+            if (accountChip != null) {
+                UiTheme.updateChip(accountChip, "ACCOUNT  •  Not signed in", UiTheme.MUTED);
+            }
         }
+        updatePreflight();
     }
 
     private void openVerificationPage() {
+        if (verificationField == null) {
+            showSection("Account");
+            return;
+        }
         String value = verificationField.getText();
         if (value.isBlank() || "—".equals(value)) {
             JOptionPane.showMessageDialog(this, "Sign in first to receive a verification URL.",
@@ -1093,6 +1598,9 @@ public final class LauncherApp extends JFrame {
 
     private void refreshModState() {
         if (modWorker != null && !modWorker.isDone()) {
+            return;
+        }
+        if (modStatusLabel == null || remoteVersionLabel == null || installModButton == null) {
             return;
         }
         modStatusLabel.setText("Checking installation…");
@@ -1179,7 +1687,8 @@ public final class LauncherApp extends JFrame {
         }
         saveSettings();
         config.upsertProfile(new LauncherConfig.Profile(name, config.selectedVersion,
-                config.ramMb, config.jvmArgs, config.gameDir));
+                config.ramMb, config.jvmArgs, config.gameDir, config.modLoader,
+                config.loaderVersion, config.autoInstallLoader));
         config.save();
         refreshProfiles();
         setStatus("Profile saved: " + name.trim(), UiTheme.SUCCESS);
@@ -1197,12 +1706,19 @@ public final class LauncherApp extends JFrame {
         config.selectedVersion = profile.version;
         config.setRamMb(profile.ramMb);
         config.jvmArgs = profile.jvmArgs;
+        config.modLoader = profile.modLoader == null || profile.modLoader.isBlank()
+                ? "NONE" : profile.modLoader;
+        config.loaderVersion = profile.loaderVersion == null ? "" : profile.loaderVersion;
+        config.autoInstallLoader = profile.autoInstallLoader;
         config.activeProfile = profile.name;
         config.save();
         gameDirField.setText(config.gameDir);
         jvmField.setText(config.jvmArgs);
         ramSlider.setValue(LauncherConfig.clampRam(config.ramMb));
         updateRamLabel();
+        loaderCombo.setSelectedItem(ModLoaderInstaller.Type.parse(config.modLoader));
+        loaderVersionField.setText(config.loaderVersion);
+        autoInstallBox.setSelected(config.autoInstallLoader);
         applyGameDirChange();
         setStatus("Applied profile: " + profile.name, UiTheme.SUCCESS);
     }
@@ -1256,6 +1772,6 @@ public final class LauncherApp extends JFrame {
         return text == null ? "" : text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
-    private record LaunchUpdate(int percent, String message) {
+    private record InstallScan(List<MinecraftInstall.VersionEntry> entries, MinecraftInstall.NeoForgeInfo neoForge) {
     }
 }

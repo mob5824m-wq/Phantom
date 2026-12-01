@@ -181,6 +181,37 @@ public final class Net {
         }
     }
 
+    /**
+     * Fast cache check. When {@code trustSize} is true and the expected size is known,
+     * a matching file size is considered sufficient; this avoids hashing thousands of
+     * asset files on every launch.
+     */
+    public static boolean isCached(Path destination, String expectedSha1, Long expectedSize,
+                                   boolean trustSize) throws IOException {
+        if (destination == null || !Files.isRegularFile(destination)) {
+            return false;
+        }
+        long size = Files.size(destination);
+        if (size <= 0) {
+            return false;
+        }
+        if (trustSize && expectedSize != null && expectedSize > 0) {
+            return size == expectedSize;
+        }
+        String sha1 = blankToNull(expectedSha1);
+        if (sha1 == null) {
+            return expectedSize == null || expectedSize <= 0 || size == expectedSize;
+        }
+        if (expectedSize != null && expectedSize > 0 && size != expectedSize) {
+            return false;
+        }
+        return sha1.equalsIgnoreCase(sha1Of(destination));
+    }
+
+    public static boolean isCached(Path destination, String expectedSha1, Long expectedSize) throws IOException {
+        return isCached(destination, expectedSha1, expectedSize, false);
+    }
+
     public static String sha1Of(Path file) throws IOException {
         MessageDigest digest;
         try {

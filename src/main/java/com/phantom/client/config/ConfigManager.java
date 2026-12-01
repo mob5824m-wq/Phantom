@@ -90,9 +90,16 @@ public final class ConfigManager {
             themeColor = readInt(json, "themeColor", themeColor);
             guiScale = (float) readDouble(json, "guiScale", guiScale);
             soundsEnabled = readBool(json, "sounds", true);
-            clickGuiKey = readInt(json, "clickGuiKey", clickGuiKey);
-            hudEditorKey = readInt(json, "hudEditorKey", hudEditorKey);
-            panicKey = readInt(json, "panicKey", panicKey);
+            clickGuiKey = readInt(json, "clickGuiKey", org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_CONTROL);
+            hudEditorKey = readInt(json, "hudEditorKey", org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_SHIFT);
+            panicKey = readInt(json, "panicKey", org.lwjgl.glfw.GLFW.GLFW_KEY_INSERT);
+            // Migration: if using legacy defaults, swap them to match new defaults
+            if (clickGuiKey == org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_SHIFT && hudEditorKey == org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_CONTROL) {
+                // Legacy config detected; swap keys to match new defaults
+                int temp = clickGuiKey;
+                clickGuiKey = hudEditorKey;
+                hudEditorKey = temp;
+            }
         } catch (Exception e) {
             PhantomClient.LOGGER.error("Could not read client.json", e);
         }

@@ -28,6 +28,11 @@ public final class JavaRuntime {
 
     /** Runs {@code <executable> -version} with a short timeout and parses the quoted version. */
     public static Probe probe(String executable) {
+        return probe(executable, MINIMUM_MAJOR);
+    }
+
+    /** Runs {@code <executable> -version} and validates it against the requested major version. */
+    public static Probe probe(String executable, int requiredMajor) {
         if (executable == null || executable.isBlank()) {
             return Probe.missing();
         }
@@ -57,7 +62,7 @@ public final class JavaRuntime {
         Matcher quoted = QUOTED_VERSION.matcher(output);
         String version = quoted.find() ? quoted.group(1) : null;
         String firstLine = output.lines().findFirst().orElse("").trim();
-        boolean valid = majorVersion(version) >= MINIMUM_MAJOR;
+        boolean valid = supports(version, requiredMajor);
         return new Probe(executable, version, firstLine, valid);
     }
 
@@ -67,6 +72,11 @@ public final class JavaRuntime {
      * (rather than silently replaced) so the UI can explain why the selection is unusable.
      */
     public static Probe detect(String configured) {
+        return detect(configured, MINIMUM_MAJOR);
+    }
+
+    /** Detects a runtime satisfying {@code requiredMajor}, with the same search order as {@link #detect(String)}. */
+    public static Probe detect(String configured, int requiredMajor) {
         Set<String> candidates = new LinkedHashSet<>();
         String selected = configured == null ? "" : configured.trim();
         if (!selected.isBlank()) {
@@ -96,7 +106,7 @@ public final class JavaRuntime {
             if (checked++ >= MAX_CANDIDATES) {
                 break;
             }
-            Probe probe = probe(candidate);
+            Probe probe = probe(candidate, requiredMajor);
             if (probe.executable() == null) {
                 continue;
             }
@@ -160,6 +170,43 @@ public final class JavaRuntime {
         return LauncherDirectories.isWindows() ? "java.exe" : "java";
     }
 
+    /** Minimum Java major version needed by a Minecraft version id such as "1.8.9" or "1.21.1". */
+    public static int minimumMajorForMinecraft(String minecraftVersion) {
+        if (minecraftVersion == null) {
+            return MINIMUM_MAJOR;
+        }
+        // Loader profile IDs such as "fabric-0.17.2+1.21.1-1.21.1" still contain the game version.
+        Matcher gameVersion = Pattern.compile("1\\.(\\d+)(?:\\.(\\d+))?").matcher(minecraftVersion);
+        if (!gameVersion.find()) {
+            return MINIMUM_MAJOR;
+        }
+        try {
+            int minor = Integer.parseInt(gameVersion.group(1));
+            String patchGroup = gameVersion.group(2);
+            int patch = patchGroup == null ? 0 : Integer.parseInt(patchGroup);
+            if (minor >= 21) {
+                return 21;
+            }
+            if (minor == 20 && patch >= 5) {
+                return 21;
+            }
+            if (minor >= 18) {
+                return 17;
+            }
+            if (minor == 17) {
+                return 16;
+            }
+            return 8;
+        } catch (NumberFormatException e) {
+            return MINIMUM_MAJOR;
+        }
+    }
+
+    /** True when a reported Java version string satisfies the requested major version. */
+    public static boolean supports(String version, int requiredMajor) {
+        return majorVersion(version) >= requiredMajor;
+    }
+
     private static int majorVersion(String version) {
         if (version == null) {
             return 0;
@@ -192,11 +239,15 @@ public final class JavaRuntime {
         }
 
         public String display() {
+            return display(MINIMUM_MAJOR);
+        }
+
+        public String display(int requiredMajor) {
             if (executable == null) {
-                return "No Java " + MINIMUM_MAJOR + "+ runtime detected (set JAVA_HOME or use Find Java…)";
+                return "No Java " + requiredMajor + "+ runtime detected (set JAVA_HOME or use Find Java…)";
             }
             String shown = version == null ? "unknown version" : version;
-            return "Java " + shown + (valid ? "" : " (requires " + MINIMUM_MAJOR + "+)")
+            return "Java " + shown + (supports(version, requiredMajor) ? "" : " (requires " + requiredMajor + "+)")
                     + " — " + executable;
         }
 
