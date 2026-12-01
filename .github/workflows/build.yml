@@ -36,6 +36,8 @@ jobs:
           java -cp launcher/build/classes phantom.launcher.FabricLaunchModsTest
           java -cp launcher/build/classes phantom.launcher.ForgeLaunchModsTest
           java -cp launcher/build/classes phantom.launcher.MinecraftInstallTest
+          java -cp launcher/build/classes phantom.launcher.InstancesTest
+          java -cp launcher/build/classes phantom.launcher.NeoForgeLaunchModsTest
 
       - name: Upload mod jars
         uses: actions/upload-artifact@v4

@@ -131,10 +131,28 @@ public final class MinecraftInstall {
 
     /** Loads a version (and its inheritsFrom chain) with merged libraries and arguments. */
     public ResolvedVersion resolveVersion(String id, Progress progress) throws IOException {
-        return resolveVersion(id, progress, new HashSet<>());
+        return resolveVersion(id, progress, new HashSet<>(), true);
     }
 
-    private ResolvedVersion resolveVersion(String id, Progress progress, Set<String> visiting) throws IOException {
+    /**
+     * Resolves a version using only files already present in the game directory, never downloading.
+     * Returns null when the profile (or any parent it inherits from) is not installed locally yet.
+     * Used by the UI to preview the active sandbox without triggering network access.
+     */
+    public ResolvedVersion resolveVersionLocal(String id) {
+        if (id == null || id.isBlank() || !SAFE_ID.matcher(id).matches()
+                || !Files.isRegularFile(versionJsonPath(id))) {
+            return null;
+        }
+        try {
+            return resolveVersion(id, null, new HashSet<>(), false);
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    private ResolvedVersion resolveVersion(String id, Progress progress, Set<String> visiting,
+                                           boolean allowDownload) throws IOException {
         if (id == null || id.isBlank() || !SAFE_ID.matcher(id).matches()) {
             throw new IOException("Invalid version id: " + id);
         }
@@ -142,11 +160,11 @@ public final class MinecraftInstall {
             throw new IOException("Circular version inheritance at " + id);
         }
         try {
-            Map<String, Object> json = loadVersionJson(id, progress);
+            Map<String, Object> json = loadVersionJson(id, progress, allowDownload);
             String parentId = Json.string(json, "inheritsFrom", "");
             ResolvedVersion parent = null;
             if (!parentId.isBlank()) {
-                parent = resolveVersion(parentId, progress, visiting);
+                parent = resolveVersion(parentId, progress, visiting, allowDownload);
             }
             Map<String, Object> merged = merge(parent == null ? null : parent.json, json);
             String mainClass = Json.string(merged, "mainClass", "");
@@ -198,9 +216,23 @@ public final class MinecraftInstall {
     public Preparation prepare(ResolvedVersion version, AuthResult session, int ramMb, String extraJvmArgs,
                                Progress progress, BooleanSupplier cancelled, String selectedJava,
                                List<String> managedJvmArgs, List<Path> launchMods) throws IOException {
+        return prepare(version, session, ramMb, extraJvmArgs, progress, cancelled, selectedJava,
+                managedJvmArgs, launchMods, null);
+    }
+
+    /**
+     * Same as the nine-argument {@code prepare}, but runs the game in {@code runDir} (a per-version,
+     * per-loader sandbox) instead of the base game directory. Versions, libraries, assets and natives
+     * are still resolved from the base directory; only {@code --gameDir} and the working directory
+     * move, which isolates mods, config, saves and options between instances.
+     */
+    public Preparation prepare(ResolvedVersion version, AuthResult session, int ramMb, String extraJvmArgs,
+                               Progress progress, BooleanSupplier cancelled, String selectedJava,
+                               List<String> managedJvmArgs, List<Path> launchMods, Path runDir) throws IOException {
         if (session == null || session.accessToken.isBlank()) {
             throw new IOException("Not signed in. Use Account -> Sign in with Microsoft.");
         }
+        Path run = runDir == null ? gameDir : runDir.toAbsolutePath().normalize();
         Path clientJar = version.clientJar;
         LinkedHashMap<Path, DownloadCoordinator.Task> downloads = new LinkedHashMap<>();
         LinkedHashSet<Path> classpath = new LinkedHashSet<>();
@@ -307,7 +339,7 @@ public final class MinecraftInstall {
         }
 
         classpath.addAll(launchMods);
-        Map<String, String> placeholders = placeholders(version, session, gameDir, assetsDir,
+        Map<String, String> placeholders = placeholders(version, session, gameDir, run, assetsDir,
                 nativesDir, classpath, assetId, ramMb);
         List<String> jvm = new ArrayList<>();
         jvm.add("-Xmx" + clampRam(ramMb) + "M");
@@ -349,7 +381,7 @@ public final class MinecraftInstall {
         command.add(version.mainClass);
         command.addAll(gameArgs);
         report(progress, 99, "Starting|Game process");
-        return new Preparation(version.id, command, gameDir, redact(command));
+        return new Preparation(version.id, command, run, redact(command));
     }
 
     /**
@@ -392,9 +424,13 @@ public final class MinecraftInstall {
                 + " (the loader's ignore list matches it by name)");
     }
 
-    private Map<String, Object> loadVersionJson(String id, Progress progress) throws IOException {
+    private Map<String, Object> loadVersionJson(String id, Progress progress, boolean allowDownload)
+            throws IOException {
         Path file = versionJsonPath(id);
         if (!Files.isRegularFile(file)) {
+            if (!allowDownload) {
+                throw new IOException("Version " + id + " is not installed locally");
+            }
             report(progress, 2, "Resolving version " + id + "...");
             Path manifestFile = gameDir.resolve("versions").resolve("version_manifest_v2.json");
             String manifestBody;
@@ -706,7 +742,7 @@ public final class MinecraftInstall {
     }
 
     private Map<String, String> placeholders(ResolvedVersion version, AuthResult session, Path dir,
-                                             Path assetsDir, Path nativesDir, Set<Path> classpath,
+                                             Path runDir, Path assetsDir, Path nativesDir, Set<Path> classpath,
                                              String assetId, int ramMb) {
         Map<String, String> values = new LinkedHashMap<>();
         values.put("natives_directory", nativesDir.toAbsolutePath().toString());
@@ -724,7 +760,7 @@ public final class MinecraftInstall {
         values.put("user_properties", "{}");
         values.put("version_type", "release");
         values.put("version_name", version.id);
-        values.put("game_directory", dir.toAbsolutePath().toString());
+        values.put("game_directory", runDir.toAbsolutePath().toString());
         values.put("assets_root", assetsDir.toAbsolutePath().toString());
         values.put("assets_index_name", assetId);
         values.put("game_assets", assetsDir.toAbsolutePath().toString());

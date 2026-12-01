@@ -1,8 +1,12 @@
 # Phantom Client Launcher
 
 A standalone, dependency-free Java 21 Swing launcher for Minecraft 1.21.1 with NeoForge and the
-Phantom Client mod. It is separate from the NeoForge mod source; it only copies a built mod jar
-into the Minecraft `mods` directory. It runs on Windows, macOS, Linux, and Debian with JDK 21.
+Phantom Client mod. It is separate from the NeoForge mod source; it injects a built mod jar into
+the active sandbox at launch. It runs on Windows, macOS, Linux, and Debian with JDK 21.
+
+Every Minecraft version and mod loader runs in its own **sandbox instance**, and Phantom is
+**auto-injected** for NeoForge, Fabric and Forge — no manual **Install / Update** needed. See
+[Sandboxed instances](#sandboxed-instances) and [Auto-injection](#auto-injection).
 
 ## Build and run
 
@@ -46,6 +50,57 @@ used.
 7. Output appears live in the **Console** tab with color-coded errors/warnings. **Stop** terminates
    the game process. The **Mods** tab inventories installed jars at any time.
 
+## Sandboxed instances
+
+Each **(Minecraft version, mod loader)** combination runs in its own instance directory under
+`<gameDir>/instances/<version>-<loader>/`, for example:
+
+```
+.minecraft/instances/1.21.1-neoforge/
+.minecraft/instances/1.21.1-fabric/
+.minecraft/instances/1.21.1-forge/
+.minecraft/instances/1.21.1-vanilla/
+.minecraft/instances/1.8.9-vanilla/
+```
+
+The instance is passed to the game as `--gameDir` (and is the process working directory), so its
+`mods/`, Phantom config (`phantom/`, `phantom-fabric/` or `phantom-forge/`), `saves/`, `options.txt`,
+`resourcepacks/`, `logs/` and `crash-reports/` are completely isolated from every other version and
+loader. A Fabric mod can no longer crash a NeoForge launch, and 1.21.1 mods never load into 1.8.9.
+
+Shared, read-only game data — `versions/`, `libraries/`, `assets/` and extracted natives — stays in
+the base game directory and is reused across instances, so nothing is duplicated. Upgrading a loader
+within the same Minecraft version (e.g. NeoForge 21.1.176 → 21.1.268) keeps the same `1.21.1-neoforge`
+instance, so your mods and worlds persist.
+
+The **Mods** tab, **Install / Update**, the open-folder buttons and **Copy Diagnostics** all target
+the active instance, and they switch automatically when you change the version or loader. The console
+prints `Sandbox instance: …` at launch so you can see exactly which directory is in use.
+
+> **Migrating an existing setup:** instances start empty. If you previously kept mods or worlds in the
+> base `.minecraft/mods` or `.minecraft/saves`, copy the ones you want into the matching instance
+> folder (only mods built for that version/loader). The base directory is left untouched, and the
+> official Minecraft launcher keeps using it as before.
+
+## Auto-injection
+
+Phantom is loaded automatically for every supported loader; you do not need to click
+**Install / Update** (it remains available for manual installs and updates):
+
+* **NeoForge** — production NeoForge only discovers mods from its mods folder, so the launcher copies
+  the built `phantom-1.0.0.jar` into the instance's `mods/` at launch. The copy is idempotent and never
+  duplicates an existing install or re-enables a jar you disabled in the Mods tab.
+* **Fabric** — passed via `-Dfabric.addMods` for that launch only (not copied into `mods/`); the pinned
+  Fabric API is added automatically.
+* **Forge** — added to the launch classpath, where Forge's mod locator discovers it (not copied into
+  `mods/`).
+
+For NeoForge the launcher looks for the jar in `build/libs/` (or `../build/libs/`) when run from the
+checkout; otherwise point **Built jar** at it. Build it from the project root with `./gradlew build`.
+If no compatible jar is found, the console explains how to provide one and the game starts without
+Phantom. Fabric and Forge behave the same way with their own `fabric/build/libs/` and `forge/build/libs/`
+artifacts.
+
 ## Microsoft authentication
 
 The launcher implements Microsoft's **official OAuth 2.0 device-code flow**:
@@ -82,20 +137,24 @@ If the file is missing or malformed, safe defaults are used.
 
 ## Phantom Client mod
 
-The **Client** tab:
+The **Client** tab (all paths are relative to the active [sandbox instance](#sandboxed-instances)):
 
-* Scans `mods/` for `phantom-*.jar`, shows installed / not installed / update available.
+* Scans the instance's `mods/` for `phantom-*.jar`, shows installed / not installed / update available.
 * Checks `https://raw.githubusercontent.com/phantom-client/phantom/main/version.json` for the
   latest version. Offline failures are non-fatal; the installed state is still shown.
 * **Install / Update** lets you choose the built `phantom-1.0.0.jar` (or any `phantom-*.jar`) and
-  copies it into `mods/`, removing older Phantom jars. The chosen source path is remembered.
-* Buttons open `gameDir/phantom` (client config) and `gameDir/mods`.
+  copies it into the instance's `mods/`, removing older Phantom jars. The chosen source path is
+  remembered. This is optional — NeoForge auto-injects the jar at launch (see [Auto-injection](#auto-injection)).
+* Buttons open the instance's client config folder (`phantom/`, `phantom-fabric/` or `phantom-forge/`
+  depending on the loader) and its `mods/`.
 
 Select a detected NeoForge 1.21.1 version on the Launch tab so the mod is actually loaded.
 
 ## Mods tab
 
-The **Mods** tab is a read-only browser for `<gameDir>/mods` (it never loads mod classes):
+The **Mods** tab is a read-only browser for the active instance's `mods/` folder (it never loads mod
+classes). It follows the selected version and loader, so it always shows the sandbox you are about to
+launch:
 
 * Lists every `.jar` and `.zip`, including files renamed with a `.disabled` suffix.
 * Reads name, version, mod id and a short description from `neoforge.mods.toml`, `mods.toml`
@@ -109,7 +168,8 @@ The **Mods** tab is a read-only browser for `<gameDir>/mods` (it never loads mod
   `mods/`, and **Enable / Disable** renames the selected file by appending/removing `.disabled`.
   If a target name already exists, a numbered alternative such as `.disabled-1` is used, and an
   enable operation never overwrites an existing file.
-* The list refreshes automatically when the Minecraft directory changes or a mod is installed.
+* The list refreshes automatically when the Minecraft directory, version or loader changes (switching
+  the active sandbox) or a mod is installed.
 
 ## Java runtime and RAM
 
@@ -149,6 +209,20 @@ The Launch tab always shows hints. Common fixes:
 * Allocate 4–8 GB for modded Minecraft, and close other memory-heavy applications.
 * Failed downloads are safe to retry; complete files are reused after SHA-1 verification.
 * For crashes, use Logs → **Copy Diagnostics** (token redacted) or open the newest report there.
+
+### Load Phantom automatically on NeoForge 1.21.1
+
+1. Build the NeoForge artifact from the project root with `./gradlew build` (JDK 21). This produces
+   `build/libs/phantom-1.0.0.jar`.
+2. In the launcher, select Minecraft **1.21.1**, choose **NeoForge**, and enable **Auto-install on
+   launch**, or select an existing NeoForge 1.21.1 profile.
+3. Launch. The launcher copies the jar into the `1.21.1-neoforge` instance's `mods/` and NeoForge loads
+   it. You do not need to click **Install / Update**.
+
+When run from the checkout the launcher finds the jar in `build/libs/`; otherwise point **Built jar**
+at it. An existing enabled or disabled Phantom jar in the instance is respected (never duplicated or
+re-enabled). To update an injected jar, use **Install / Update** or delete it from the Mods tab and
+relaunch.
 
 ### Load Phantom automatically on Fabric 1.21.1
 

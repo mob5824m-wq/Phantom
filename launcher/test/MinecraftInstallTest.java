@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.List;
 
 /**
  * Offline regression test for the NeoForge/Forge client-jar naming fix.
@@ -69,6 +70,22 @@ public class MinecraftInstallTest {
             expect(vanillaJar, plain.clientJar);
             if (plain.inheritedClientJar != null) throw new AssertionError("plain loader must not stage a jar");
 
+            // Local-only resolution never downloads: present chains resolve, absent ones return null.
+            MinecraftInstall.ResolvedVersion localNeo = install.resolveVersionLocal("neoforge-21.1.268");
+            if (localNeo == null || !"1.21.1".equals(localNeo.minecraftVersion)) {
+                throw new AssertionError("local resolution of an installed chain failed");
+            }
+            if (install.resolveVersionLocal("not-installed") != null) {
+                throw new AssertionError("local resolution must return null for a missing profile");
+            }
+            Path orphanDir = Files.createDirectory(versions.resolve("orphan-loader"));
+            write(orphanDir.resolve("orphan-loader.json"), ORPHAN_JSON);
+            if (install.resolveVersionLocal("orphan-loader") != null) {
+                throw new AssertionError("local resolution must not download a missing parent");
+            }
+
+            testPrepareSandbox(root, install);
+
             System.out.println("MinecraftInstallTest PASS");
         } finally {
             try (var paths = Files.walk(root)) {
@@ -85,11 +102,46 @@ public class MinecraftInstallTest {
         if (!expected.equals(actual)) throw new AssertionError("Expected " + expected + ", got " + actual);
     }
 
+    /** prepare() must run the game in the sandbox while keeping shared game data in the base dir. */
+    private static void testPrepareSandbox(Path root, MinecraftInstall install) throws Exception {
+        // Pre-create the asset index so prepare() runs fully offline (no libraries, no assets).
+        Path index = root.resolve("assets").resolve("indexes").resolve("17.json");
+        Files.createDirectories(index.getParent());
+        Files.writeString(index, "{\"objects\":{}}", StandardCharsets.UTF_8);
+
+        AuthResult session = new AuthResult("tester", "00000000-0000-0000-0000-000000000000",
+                "access-token", "", "", Long.MAX_VALUE);
+        MinecraftInstall.ResolvedVersion vanilla = install.resolveVersion("1.21.1", null);
+        Path instance = Instances.dir(root, "1.21.1", Instances.VANILLA);
+        Files.createDirectories(instance);
+
+        MinecraftInstall.Preparation prep = install.prepare(vanilla, session, 2048, "", null, null,
+                null, List.of(), List.of(), instance);
+
+        // The process runs in the sandbox...
+        expect(instance, prep.workingDirectory);
+        int gameDirFlag = prep.command.indexOf("--gameDir");
+        if (gameDirFlag < 0 || !prep.command.get(gameDirFlag + 1).equals(instance.toString())) {
+            throw new AssertionError("--gameDir does not point at the sandbox: " + prep.command);
+        }
+        // ...while the client jar (shared game data) still comes from the base directory.
+        int cpFlag = prep.command.indexOf("-cp");
+        String baseJar = root.resolve("versions").resolve("1.21.1").resolve("1.21.1.jar")
+                .toAbsolutePath().normalize().toString();
+        if (cpFlag < 0 || !prep.command.get(cpFlag + 1).contains(baseJar)) {
+            throw new AssertionError("classpath does not use the shared base client jar: " + prep.command);
+        }
+        if (prep.command.get(cpFlag + 1).contains(instance.toString())) {
+            throw new AssertionError("shared game data leaked into the sandbox classpath");
+        }
+    }
+
     private static final String VANILLA_JSON = """
             {
               "id": "1.21.1",
               "mainClass": "net.minecraft.client.main.Main",
               "assets": "17",
+              "assetIndex": { "id": "17", "url": "https://example.invalid/17.json", "sha1": "", "size": 0 },
               "downloads": { "client": { "url": "https://example.invalid/client.jar", "sha1": "", "size": 19 } },
               "arguments": {
                 "game": ["--username", "${auth_player_name}", "--version", "${version_name}"],
@@ -127,6 +179,16 @@ public class MinecraftInstallTest {
                 "game": [],
                 "jvm": ["-cp", "${classpath}"]
               },
+              "libraries": []
+            }
+            """;
+
+    private static final String ORPHAN_JSON = """
+            {
+              "id": "orphan-loader",
+              "inheritsFrom": "1.20.1",
+              "mainClass": "net.fabricmc.loader.impl.launch.knot.KnotClient",
+              "arguments": { "game": [], "jvm": ["-cp", "${classpath}"] },
               "libraries": []
             }
             """;

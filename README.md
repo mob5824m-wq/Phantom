@@ -23,7 +23,11 @@ cd launcher && build.bat          # Windows
 
 Run it with `./launcher/run.sh` (Linux/macOS/Debian) or `launcher\run.bat` (Windows). The launcher uses [MinecraftAuth](https://github.com/RaphiMC/MinecraftAuth) for Microsoft device-code auth.
 
-Copy `build/libs/phantom-1.0.0.jar` into `.minecraft/mods` (or use the launcher's Install/Update button).
+The Phantom launcher **auto-injects** this jar at launch (NeoForge copies it into the instance's
+`mods/`; Fabric and Forge load it without copying), so no manual install is needed. Each Minecraft
+version and mod loader runs in its own **sandbox** under `.minecraft/instances/<version>-<loader>/`,
+isolating mods, config, saves and options. For other launchers, copy `build/libs/phantom-1.0.0.jar`
+into the instance's `mods/` folder. See the [launcher instructions](launcher/README.md) for details.
 
 ### Fabric 1.21.1 (experimental)
 
@@ -95,7 +99,7 @@ In the HUD editor: drag elements, drag the bottom-right corner to resize, use ar
 
 ## Launcher
 
-The launcher uses the official Microsoft device-code → Xbox Live → XSTS → Minecraft profile flow. It never asks for or stores a Microsoft password; only a refresh token is kept locally so the next launch can silently renew the session. It detects NeoForge installations and Java 21+ runtimes, manages custom profiles/RAM/JVM arguments, installs/updates the mod jar, streams game output, and opens crash reports. Its **Mods** tab lists installed mods with metadata and lets you enable/disable jars, and the Logs tab can copy or save a redacted diagnostics bundle (config, Java info, mod list, log tail and newest crash report). See `launcher/README.md` for details.
+The launcher uses the official Microsoft device-code → Xbox Live → XSTS → Minecraft profile flow. It never asks for or stores a Microsoft password; only a refresh token is kept locally so the next launch can silently renew the session. It detects NeoForge installations and Java 21+ runtimes, manages custom profiles/RAM/JVM arguments, streams game output, and opens crash reports. Each Minecraft version and mod loader runs in its own **sandbox instance** (`.minecraft/instances/<version>-<loader>/`) so mods, config, saves and options never leak between them, while versions/libraries/assets are shared. Phantom is **auto-injected** for NeoForge, Fabric and Forge at launch — no manual install required. Its **Mods** tab lists the active instance's mods with metadata and lets you enable/disable jars, and the Logs tab can copy or save a redacted diagnostics bundle (config, Java info, mod list, log tail and newest crash report). See `launcher/README.md` for details.
 
 ## Notes
 

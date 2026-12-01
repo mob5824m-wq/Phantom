@@ -1,0 +1,87 @@
+package phantom.launcher;
+
+import java.nio.file.Path;
+import java.util.Locale;
+import java.util.regex.Pattern;
+
+/**
+ * Per-(Minecraft version, mod loader) sandbox layout.
+ *
+ * <p>Each combination runs in its own instance directory under {@code <gameDir>/instances/}, so the
+ * mods folder, Phantom config, saves, options and resource packs of one version/loader never leak
+ * into another (for example NeoForge 1.21.1 vs Fabric 1.21.1 vs vanilla 1.8.9). Shared, read-only
+ * game data — versions, libraries, assets and natives — stays in the base game directory; only the
+ * runtime {@code --gameDir} (and the process working directory) points at the instance.
+ */
+public final class Instances {
+    public static final String VANILLA = "vanilla";
+    public static final String FABRIC = "fabric";
+    public static final String NEOFORGE = "neoforge";
+    public static final String FORGE = "forge";
+
+    /** Folder under the base game directory that holds every sandbox. */
+    public static final String ROOT = "instances";
+
+    private static final Pattern VANILLA_VERSION = Pattern.compile("\\d+\\.\\d+(\\.\\d+)?");
+    private static final Pattern UNSAFE = Pattern.compile("[^A-Za-z0-9._+-]");
+
+    private Instances() {
+    }
+
+    /**
+     * The loader family a resolved profile actually launches. The id is checked first because Forge
+     * 1.17-1.20.x and NeoForge share the {@code BootstrapLauncher} main class; the id tells them apart.
+     */
+    public static String loaderFamily(String id, String mainClass) {
+        String text = ((id == null ? "" : id) + " " + (mainClass == null ? "" : mainClass))
+                .toLowerCase(Locale.ROOT);
+        if (text.contains("neoforge") || text.contains("neo-forge")) {
+            return NEOFORGE;
+        }
+        if (text.contains("fabric")) {
+            return FABRIC;
+        }
+        if (text.contains("forge")) {
+            return FORGE;
+        }
+        if ("cpw.mods.bootstraplauncher.BootstrapLauncher".equals(mainClass)) {
+            return NEOFORGE;
+        }
+        if ("net.minecraftforge.bootstrap.ForgeBootstrap".equals(mainClass)) {
+            return FORGE;
+        }
+        if ("net.fabricmc.loader.impl.launch.knot.KnotClient".equals(mainClass)) {
+            return FABRIC;
+        }
+        return VANILLA;
+    }
+
+    /** The sandbox directory for a Minecraft version and loader family. */
+    public static Path dir(Path gameDir, String minecraftVersion, String family) {
+        String name = safe(minecraftVersion) + "-" + safe(family);
+        return gameDir.toAbsolutePath().normalize().resolve(ROOT).resolve(name);
+    }
+
+    /** The Phantom config sub-directory a loader family writes inside its instance. */
+    public static String configDirName(String family) {
+        return switch (family == null ? VANILLA : family) {
+            case FABRIC -> "phantom-fabric";
+            case FORGE -> "phantom-forge";
+            default -> "phantom";
+        };
+    }
+
+    /** Returns the id when it is a plain vanilla Minecraft version (e.g. {@code 1.21.1}), else null. */
+    public static String vanillaVersion(String id) {
+        return id != null && VANILLA_VERSION.matcher(id).matches() ? id : null;
+    }
+
+    /** A safe single path segment for instance names built from version/loader tokens. */
+    public static String safe(String value) {
+        if (value == null || value.isBlank()) {
+            return "unknown";
+        }
+        String cleaned = UNSAFE.matcher(value.trim()).replaceAll("_");
+        return cleaned.isBlank() ? "unknown" : cleaned;
+    }
+}
