@@ -974,6 +974,7 @@ public final class MinecraftInstall {
         public ResolvedVersion(String id, String minecraftVersion, Map<String, Object> json, String mainClass, Path clientJar,
                                Map<String, Object> clientDownload, String assetId) {
             this.id = id;
+            this.minecraftVersion = minecraftVersion;
             this.json = json;
             this.mainClass = mainClass;
             this.clientJar = clientJar;
