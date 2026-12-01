@@ -17,7 +17,10 @@ public class InstancesTest {
         eq(Instances.FABRIC, Instances.loaderFamily("custom", "net.fabricmc.loader.impl.launch.knot.KnotClient"));
 
         // Distinct sandboxes per version and per loader; shared base directory.
-        Path base = Path.of("/game");
+        // The base must be absolute: on Windows, Path.of("/game") is drive-relative and
+        // Instances.dir's toAbsolutePath() anchors it to the current drive, so the expectation
+        // would otherwise depend on which drive the test runs from.
+        Path base = Path.of(System.getProperty("user.dir"), "game");
         Path neo = Instances.dir(base, "1.21.1", Instances.NEOFORGE);
         Path fab = Instances.dir(base, "1.21.1", Instances.FABRIC);
         Path vanilla = Instances.dir(base, "1.21.1", Instances.VANILLA);
