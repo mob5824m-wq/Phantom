@@ -9,6 +9,7 @@ import com.phantom.client.util.Mc;
 import com.phantom.client.util.TickTimer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.item.DataComponents;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -52,7 +53,7 @@ public final class InventoryCleaner extends Module {
         }
         return switch (whitelist.getValue()) {
             case "Tools" -> stack.isDamageableItem();
-            case "Food" -> stack.getFoodProperties(player) != null;
+            case "Food" -> stack.has(DataComponents.FOOD);
             case "Valuables" -> stack.is(Items.DIAMOND) || stack.is(Items.EMERALD)
                     || stack.is(Items.GOLD_INGOT) || stack.is(Items.IRON_INGOT);
             default -> false;
