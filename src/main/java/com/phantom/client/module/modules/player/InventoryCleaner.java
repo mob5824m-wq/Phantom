@@ -8,8 +8,8 @@ import com.phantom.client.module.settings.NumberSetting;
 import com.phantom.client.util.Mc;
 import com.phantom.client.util.TickTimer;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.inventory.ClickType;
-import net.minecraft.world.item.DataComponents;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
