@@ -29,10 +29,11 @@ Gradle or network access. Run it with `./launcher/run.sh` (Linux/macOS/Debian) o
 
 To install the launcher instead of running it from the checkout, build the installers with
 `bash package.sh` / `package.bat` (needs a JDK 21+): a self-contained app that bundles a Java 21
-runtime and the mod jars, as `.exe`/`.msi`, `.dmg`/`.pkg` and `.deb`/`.rpm` installers, plus two
-portable forms — an unpack-and-run archive of the app image and a single `phantom-launcher.jar`
-that runs with `java -jar` on any OS with Java 21+. CI builds them on every push and attaches them
-to GitHub Releases on `v*` tags; see [Install](launcher/README.md#install).
+runtime and the mod jars, as `.exe`/`.msi`, `.dmg`/`.pkg` and `.deb`/`.rpm` installers, plus a
+portable version (`bash package.sh --portable`): a folder with the self-contained app image, a
+single `phantom-launcher.jar` that runs on any OS with Java 21+, the mod jars and `run.sh` /
+`run.bat` to start it — the same run-file flow as the checkout. CI builds everything on every push
+and attaches it to GitHub Releases on `v*` tags; see [Install](launcher/README.md#install).
 
 The Phantom launcher **auto-injects** this jar at launch (NeoForge copies it into the instance's
 `mods/`; Fabric and Forge load it without copying), so no manual install is needed. Each Minecraft

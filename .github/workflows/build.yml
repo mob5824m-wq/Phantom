@@ -197,6 +197,8 @@ jobs:
             launcher/dist/*.zip
             launcher/dist/*.jar
             launcher/dist/mod-jars/*.jar
+            launcher/dist/run.sh
+            launcher/dist/run.bat
           if-no-files-found: error
       - name: Attach the installers to the release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -206,8 +208,8 @@ jobs:
         run: |-
           shopt -s nullglob
           cd launcher/dist
-          files=(*.deb *.rpm *.dmg *.pkg *.exe *.msi *.tar.gz *.zip *.jar mod-jars/*.jar)
+          files=(*.deb *.rpm *.dmg *.pkg *.exe *.msi *.tar.gz *.zip *.jar run.sh run.bat mod-jars/*.jar)
           gh release create "${GITHUB_REF_NAME}" "${files[@]}" --verify-tag \
             --title "Phantom Client ${GITHUB_REF_NAME}" \
-            --notes "Installers for the Phantom launcher (bundled Java 21 runtime and Phantom mod jars for NeoForge, Fabric and Forge). Windows: .exe (per-user) or .msi. macOS: .dmg or .pkg (unsigned: right-click > Open the first time). Linux: .deb or .rpm. Portable: phantom-launcher-<version>.jar runs with java -jar on any OS with Java 21+ (keep the mod-jars folder next to it), or unpack the .tar.gz/.zip app image. The mod jars themselves are attached too, for other launchers." \
+            --notes "Installers for the Phantom launcher (bundled Java 21 runtime and Phantom mod jars for NeoForge, Fabric and Forge). Windows: .exe (per-user) or .msi. macOS: .dmg or .pkg (unsigned: right-click > Open the first time). Linux: .deb or .rpm. Portable: unpack the .tar.gz/.zip for your OS and start run.sh (run.bat on Windows), or keep phantom-launcher-<version>.jar, mod-jars/ and run.sh/run.bat together and start run.sh/run.bat (needs Java 21+). The mod jars themselves are attached too, for other launchers." \
           || gh release upload "${GITHUB_REF_NAME}" "${files[@]}" --clobber

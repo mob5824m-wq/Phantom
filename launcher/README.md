@@ -22,12 +22,15 @@ box.
 | Windows | `Phantom-<version>.exe` (per-user, no administrator) or `.msi` | Start-menu and desktop shortcuts; uninstall from Settings → Apps |
 | macOS (Apple Silicon) | `Phantom-<version>.dmg` or `.pkg` | `/Applications/Phantom.app` |
 | Linux | `phantom_<version>-1_amd64.deb` or `phantom-<version>-1.x86_64.rpm` | `/opt/phantom`, `Phantom` on the `PATH`, an applications-menu entry |
-| Any | `phantom-launcher-<version>-<os>-<arch>.tar.gz` / `.zip` | **Portable**, self-contained: unpack and run `Phantom/bin/Phantom`, `Phantom.app` or `Phantom.exe` (bundles the Java runtime and mod jars, nothing to install) |
-| Any with Java 21+ | `phantom-launcher-<version>.jar` (+ the `mod-jars` folder) | **Portable jar**: `java -jar phantom-launcher-<version>.jar` (or double-click) on any OS or CPU, including Intel Macs and ARM Linux; keep `mod-jars/` next to the jar for auto-injection |
+| Any | `phantom-launcher-<version>-<os>-<arch>.tar.gz` / `.zip` | **Portable**: unpack and start `./run.sh` (`bash run.sh` if the executable bit was lost; `run.bat` on Windows). The folder holds the self-contained app image (`Phantom/`, `Phantom.app` or `Phantom\`, with its own Java runtime and the mod jars), the portable jar, `mod-jars/` and the run files |
+| Any with Java 21+ | `phantom-launcher-<version>.jar` + `run.sh` / `run.bat` (+ `mod-jars/`) | **Portable jar**: the run files start it on any OS or CPU, including Intel Macs and ARM Linux; keep `mod-jars/` next to the jar for auto-injection |
 
-The two portable forms need no installation and write nothing outside the usual game and config
-folders, so they also fit a USB stick. The jar is the only build that needs a Java 21+ on the
-system; everything else brings its own runtime.
+The portable forms need no installation and write nothing outside the usual game and config
+folders, so they also fit a USB stick. `run.sh` / `run.bat` work like the checkout's: they start the
+app image when it is next to them (bundled runtime, no Java needed) and otherwise the jar with a
+Java 21+ they locate on the system (`JAVA_HOME`, `PATH`, then the usual install folders), and stop
+with a clear message when only an older Java is present. Build the portable folder yourself with
+`bash package.sh --portable`; see [Building the installers](#building-the-installers).
 
 * The installers are unsigned. On macOS, right-click **Phantom** → **Open** the first time (or run
   `xattr -dr com.apple.quarantine /Applications/Phantom.app` after copying it); on Windows,
@@ -93,17 +96,23 @@ missing, so starting the launcher never forces a full Gradle build.
 
 ### Building the installers
 
-`package.sh` / `package.bat` build the [installers](#install) from the launcher classes with
-`jpackage` (so a JDK 21+ is needed, not a JRE): a self-contained app image with a bundled Java
-runtime and the mod jars from the Gradle builds (when present), the platform installer(s), a
-portable archive of the image, and the cross-platform portable jar (`phantom-launcher-<version>.jar`,
-launcher classes and dependencies merged into one file, plus a `mod-jars/` folder beside it). Output
-goes to `launcher/dist/` (ignored by git) and is listed at the end.
+`package.sh` / `package.bat` build the [installers](#install) and the portable version from the
+launcher classes with `jpackage` (so a JDK 21+ is needed, not a JRE). Output goes to `launcher/dist/`
+(ignored by git) and is listed at the end:
+
+* the **portable folder**, always built: the self-contained app image (`Phantom/`, `Phantom.app` or
+  `Phantom\`, with a bundled Java runtime and the mod jars from the Gradle builds when present), the
+  cross-platform portable jar `phantom-launcher-<version>.jar` (launcher classes and dependencies
+  merged into one file), `mod-jars/` beside it, and `run.sh` / `run.bat` (copied from
+  `packaging/`), which start whichever form is present — the same build-then-run flow as
+  `build.sh` + `run.sh` in the checkout, except that there is nothing left to build after unpacking;
+* an **archive** of that folder, `phantom-launcher-<version>-<os>-<arch>.tar.gz` (`.zip` on Windows);
+* the platform **installer(s)**, unless you pass `--portable`.
 
 ```sh
-bash package.sh                     # app image + .deb and .rpm (Linux) or .dmg and .pkg (macOS)
+bash package.sh                     # portable folder + archive + .deb and .rpm (Linux) or .dmg and .pkg (macOS)
+bash package.sh --portable          # portable folder + archive only: no installers, no WiX or rpm tools needed
 bash package.sh --version 1.2.0     # explicit version (default: mod_version from gradle.properties)
-bash package.sh --types app-image   # just the unpacked image and the portable archive
 bash package.sh --mod-jars DIR      # bundle the Phantom mod jars in DIR
                                     # (default: build/libs, fabric/build/libs, forge/build/libs)
 bash package.sh --require-mod-jars  # fail unless the NeoForge, Fabric and Forge jars are all bundled
@@ -111,18 +120,20 @@ bash package.sh --require-mod-jars  # fail unless the NeoForge, Fabric and Forge
 
 ```bat
 package.bat
-package.bat --types app-image
+package.bat --portable
 ```
+
+Then start it with `dist/run.sh` or `dist\run.bat` (or the image's own launcher). `--types
+app-image` is the same as `--portable`.
 
 The same options apply on Windows. Relative `--mod-jars` and `--dest` paths are taken from the
 directory you run the script in, not from `launcher/`. `.exe` and `.msi` need WiX 3
 (`choco install wixtoolset --version 3.14.1`); `.deb` needs `dpkg-deb`, `dpkg` and `fakeroot`,
 and `.rpm` needs `rpmbuild` (`apt install rpm fakeroot`). A missing tool only skips that installer,
-with a warning — the app image, the portable archive and the portable jar are always produced. The
-whole run goes through `packaging/Packager.java` (`--help` lists every option), which also verifies
-the result by starting the packaged launcher (image and portable jar) with `--version` (it prints
-the version, the runtime and one class per dependency jar, and exits non-zero if anything is
-missing). The icon files in `packaging/icon/` are regenerated with `python3 make_icons.py` (needs
+with a warning — the portable folder and its archive are always produced. The whole run goes
+through `packaging/Packager.java` (`--help` lists every option), which also verifies the result by
+starting the packaged launcher (image and portable jar) with `--version` (it prints the version, the
+runtime and one class per dependency jar, and exits non-zero if anything is missing). The icon files in `packaging/icon/` are regenerated with `python3 make_icons.py` (needs
 Pillow).
 
 ## First launch

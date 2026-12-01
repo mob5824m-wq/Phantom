@@ -23,6 +23,7 @@ import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -30,22 +31,23 @@ import java.util.zip.ZipFile;
 /**
  * Builds the installable Phantom launcher with {@code jpackage} (JDK 21+): a self-contained
  * application image that bundles a Java runtime and the built mod jars, the platform installer(s),
- * a portable archive of the image, and a cross-platform portable jar ({@code java -jar}). Run from
- * the {@code launcher/} directory via {@code package.sh} / {@code package.bat}, which compile this
- * file into {@code build/tools}.
+ * and the portable folder - the image, a cross-platform portable jar ({@code java -jar}), the mod
+ * jars beside it and {@code run.sh} / {@code run.bat}, which start whichever form is present - plus
+ * an archive of that folder. Run from the {@code launcher/} directory via {@code package.sh} /
+ * {@code package.bat}, which compile this file into {@code build/tools}.
  *
  * <pre>
- *   java -cp build/tools Packager [--version 1.2.0] [--types deb,rpm]
+ *   java -cp build/tools Packager [--version 1.2.0] [--types deb,rpm | --portable]
  *       [--mod-jars DIR] [--no-mod-jars] [--require-mod-jars] [--dest dist]
  *       [--name Phantom] [--maintainer "Name &lt;email&gt;"]
  * </pre>
  *
- * Default version: {@code PHANTOM_VERSION}, else {@code GITHUB_REF_NAME} without its leading "v", else
+ * Default version: {@code PHANTOM_VERSION}, else a {@code v1.2.3}-style {@code GITHUB_REF_NAME}, else
  * {@code mod_version} from {@code ../gradle.properties}. Default types: this platform's installers
- * (skipped with a warning when their build tool - WiX, rpmbuild - is missing); the app image, the
- * portable archive and the portable jar are always produced. The packaged image and the portable jar
- * are smoke-tested by running them with {@code --version}, which verifies the classpath and every
- * dependency jar (and, for the image, the bundled runtime).
+ * (skipped with a warning when their build tool - WiX, rpmbuild - is missing; {@code --portable}
+ * builds none); the app image, the portable folder and its archive are always produced. The packaged
+ * image and the portable jar are smoke-tested by running them with {@code --version}, which verifies
+ * the classpath and every dependency jar (and, for the image, the bundled runtime).
  */
 public final class Packager {
     private static final String MAIN_CLASS = "phantom.launcher.LauncherApp";
@@ -178,14 +180,12 @@ public final class Packager {
             }
         }
 
-        // 3. Portable archive of the image (no installer needed: unzip and run).
-        writePortableArchive(image);
-
-        // 4. Cross-platform portable jar: launcher classes plus every dependency, merged into one file
+        // 3. Cross-platform portable jar: launcher classes plus every dependency, merged into one file
         //    that runs with `java -jar` wherever a Java 21+ is installed (any OS and CPU).
-        //    The mod jars are copied beside it as well: the launcher looks for a mod-jars/ folder next to
-        //    its own jar, so "jar + folder" is a complete portable install.
         buildPortableJar();
+
+        // 4. The portable folder: the image, the jar, the mod jars beside it (the launcher looks for a
+        //    mod-jars/ folder next to its own jar) and run.sh / run.bat, which start whichever is present.
         if (!bundled.isEmpty()) {
             Path modJarsOut = dest.resolve("mod-jars");
             Files.createDirectories(modJarsOut);
@@ -195,8 +195,37 @@ public final class Packager {
                 }
             }
         }
+        List<Path> portable = new ArrayList<>();
+        portable.add(image);
+        portable.add(dest.resolve("phantom-launcher-" + version + ".jar"));
+        if (Files.isDirectory(dest.resolve("mod-jars"))) {
+            portable.add(dest.resolve("mod-jars"));
+        }
+        portable.addAll(writeRunScripts());
+
+        // 5. One archive of the whole portable folder (no installer needed: unpack and run.sh / run.bat).
+        writePortableArchive(portable);
         summarize(image);
         return failures == 0 ? 0 : 1;
+    }
+
+    /** Copies packaging/run.sh and run.bat (with {@code @NAME@} filled in) beside the image; returns them. */
+    private List<Path> writeRunScripts() throws IOException {
+        List<Path> written = new ArrayList<>();
+        for (String script : List.of("run.sh", "run.bat")) {
+            Path source = base.resolve("packaging").resolve(script);
+            if (!Files.isRegularFile(source)) {
+                System.out.println("WARNING: " + source + " is missing; the portable folder will have no " + script + ".");
+                continue;
+            }
+            Path target = dest.resolve(script);
+            Files.writeString(target, Files.readString(source, StandardCharsets.UTF_8).replace("@NAME@", name), StandardCharsets.UTF_8);
+            if (script.endsWith(".sh")) {
+                target.toFile().setExecutable(true, false);
+            }
+            written.add(target);
+        }
+        return written;
     }
 
     private void parse(String[] args) {
@@ -218,12 +247,17 @@ public final class Packager {
                     }
                 }
                 case "--mod-jars" -> modJarDirs.add(resolvePath(require(args, ++i, arg)));
+                case "--portable" -> {
+                    types.clear();
+                    types.add("app-image");
+                }
                 case "--no-mod-jars" -> bundleModJars = false;
                 case "--require-mod-jars" -> requireModJars = true;
                 case "-h", "--help" -> {
-                    System.out.println("Usage: Packager [--version X] [--types a,b] [--mod-jars DIR] [--no-mod-jars]");
-                    System.out.println("                [--require-mod-jars] [--dest DIR] [--name NAME] [--maintainer M]");
-                    System.out.println("                [--arch A]");
+                    System.out.println("Usage: Packager [--version X] [--types a,b | --portable] [--mod-jars DIR]");
+                    System.out.println("                [--no-mod-jars] [--require-mod-jars] [--dest DIR] [--name NAME]");
+                    System.out.println("                [--maintainer M] [--arch A]");
+                    System.out.println("  --portable: no installers, only the portable folder (image, jar, mod-jars, run.sh/run.bat) and its archive");
                     System.out.println("Default types on " + OS + ": " + String.join(", ", defaultTypes())
                             + " (plus app-image, which is always built)");
                     System.exit(0);
@@ -548,15 +582,19 @@ public final class Packager {
         }
     }
 
-    private void writePortableArchive(Path image) {
+    private void writePortableArchive(List<Path> items) {
         String archive = "phantom-launcher-" + version + "-" + OS + "-" + arch + (WINDOWS ? ".zip" : ".tar.gz");
         Path target = dest.resolve(archive);
+        List<String> names = items.stream().filter(Files::exists).map(path -> path.getFileName().toString()).toList();
         List<String> command;
         if (WINDOWS) {
+            String quoted = names.stream().map(n -> "'" + dest.resolve(n) + "'").collect(Collectors.joining(","));
             command = List.of("powershell", "-NoProfile", "-Command",
-                    "Compress-Archive -Path '" + image + "' -DestinationPath '" + target + "' -Force");
+                    "Compress-Archive -Path " + quoted + " -DestinationPath '" + target + "' -Force");
         } else {
-            command = List.of("tar", "-czf", target.toString(), "-C", dest.toString(), image.getFileName().toString());
+            List<String> tar = new ArrayList<>(List.of("tar", "-czf", target.toString(), "-C", dest.toString()));
+            tar.addAll(names);
+            command = tar;
         }
         try {
             Result result = exec(command, 10, false);
