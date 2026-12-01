@@ -11,6 +11,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ArmorItem;
+import net.minecraft.world.item.DataComponents;
 import net.minecraft.world.item.ItemStack;
 
 /** Quick-moves items out of the currently open container. */
@@ -43,7 +44,7 @@ public final class ChestStealer extends Module {
         return switch (ignore.getValue()) {
             case "Armor" -> stack.getItem() instanceof ArmorItem;
             case "Tools" -> stack.isDamageableItem();
-            case "Food" -> stack.getFoodProperties(Mc.player()) != null;
+            case "Food" -> stack.has(DataComponents.FOOD);
             default -> false;
         };
     }

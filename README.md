@@ -49,9 +49,11 @@ To smoke-test the port, open a local world with `runClient`, open the ClickGUI w
 ### Forge 1.21.1 (experimental)
 
 ```bash
-bash gradlew -p forge build
-bash gradlew -p forge runClient
+bash forge/gradlew -p forge build
+bash forge/gradlew -p forge runClient
 ```
+
+Forge uses its own Gradle 9.3 wrapper because ForgeGradle 7 requires Gradle 9.3 or newer; the main, Fabric, and NeoForge builds continue using the root wrapper.
 
 The Forge build targets **Forge 52.1.0 or newer in the 52.x series** on **Minecraft 1.21.1**, with JDK 21. The Phantom launcher adds the Forge JAR to the game classpath at startup, where Forge discovers it as a mod. It finds local builds in `forge/build/libs/`, or you can point **Built jar** at the artifact. There is no need to copy the JAR into `mods/` or click **Install / Update**. Forge does not require Fabric API.
 

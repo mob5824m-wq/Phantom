@@ -80,7 +80,7 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v3
       - name: Build Forge mod
-        run: bash gradlew -p forge build --no-daemon --console=plain
+        run: bash forge/gradlew -p forge build --no-daemon --console=plain
       - uses: actions/upload-artifact@v4
         with:
           name: phantom-forge-1.21.1

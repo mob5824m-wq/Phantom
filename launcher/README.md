@@ -49,7 +49,7 @@ wrapper to build the mod jars used by [auto-injection](#auto-injection):
 | --- | --- | --- |
 | NeoForge | `gradlew build` | `build/libs/phantom-<version>.jar` |
 | Fabric | `gradlew -p fabric build` | `fabric/build/libs/phantom-fabric-1.21.1-<version>.jar` |
-| Forge | `gradlew -p forge build` | `forge/build/libs/phantom-forge-1.21.1-<version>.jar` |
+| Forge | `forge/gradlew -p forge build` | `forge/build/libs/phantom-forge-1.21.1-<version>.jar` |
 
 Each loader builds independently: if one fails (for example offline), the script prints a
 warning and continues — the launcher still works, and auto-injection reports the missing jar
@@ -260,4 +260,4 @@ The launcher passes the JAR to Fabric Loader for that launch only; it does not c
 
 ### Launch Phantom on Forge 1.21.1
 
-Build the Forge artifact from the project root with `bash gradlew -p forge build`. Choose Minecraft **1.21.1** and **Forge** in the launcher; select **52.1.0 or newer in the 52.x series** if choosing a loader version manually. Enable **Auto-install on launch** to install Forge, or choose an existing Forge profile. Launch normally. The launcher finds the artifact in `forge/build/libs/` when run from the checkout; otherwise point **Built jar** at `phantom-forge-1.21.1-*.jar`. Forge discovers Phantom on the launch classpath. The launcher does not copy it into `mods/` or change any files there, and it respects existing enabled or disabled Forge Phantom JARs.
+Build the Forge artifact from the project root with `bash forge/gradlew -p forge build` (or `forge\gradlew.bat -p forge build` on Windows). Forge uses its own Gradle 9.3 wrapper because ForgeGradle 7 requires Gradle 9.3 or newer. Choose Minecraft **1.21.1** and **Forge** in the launcher; select **52.1.0 or newer in the 52.x series** if choosing a loader version manually. Enable **Auto-install on launch** to install Forge, or choose an existing Forge profile. Launch normally. The launcher finds the artifact in `forge/build/libs/` when run from the checkout; otherwise point **Built jar** at `phantom-forge-1.21.1-*.jar`. Forge discovers Phantom on the launch classpath. The launcher does not copy it into `mods/` or change any files there, and it respects existing enabled or disabled Forge Phantom JARs.

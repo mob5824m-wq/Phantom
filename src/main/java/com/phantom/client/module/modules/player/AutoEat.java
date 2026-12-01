@@ -9,6 +9,7 @@ import com.phantom.client.util.TickTimer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.item.DataComponents;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -43,7 +44,7 @@ public final class AutoEat extends Module {
         for (int slot = 0; slot < 9; slot++) {
             ItemStack stack = player.getInventory().getItem(slot);
             if (stack.isEmpty() || !allowed(stack)) continue;
-            FoodProperties food = stack.getFoodProperties(player);
+            FoodProperties food = stack.get(DataComponents.FOOD);
             if (food == null || !player.canEat(food.canAlwaysEat()) || food.nutrition() <= 0) continue;
             if (food.nutrition() > bestNutrition) {
                 bestNutrition = food.nutrition();
@@ -55,8 +56,8 @@ public final class AutoEat extends Module {
 
     private boolean allowed(ItemStack stack) {
         return switch (foodMode.getValue()) {
-            case "High Nutrition" -> stack.getFoodProperties(null) != null
-                    && stack.getFoodProperties(null).nutrition() >= 6;
+            case "High Nutrition" -> stack.get(DataComponents.FOOD) != null
+                    && stack.get(DataComponents.FOOD).nutrition() >= 6;
             case "Golden" -> stack.is(Items.GOLDEN_APPLE) || stack.is(Items.ENCHANTED_GOLDEN_APPLE)
                     || stack.is(Items.GOLDEN_CARROT);
             default -> true;

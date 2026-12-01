@@ -67,12 +67,12 @@ public final class Render2D {
 
     public static void text(GuiGraphics g, String value, float x, float y, int color, boolean shadow) {
         if (value == null) return;
-        g.drawString(Minecraft.getInstance().font, value, x, y, color, shadow);
+        g.drawString(Minecraft.getInstance().font, value, Math.round(x), Math.round(y), color, shadow);
     }
 
     public static void centeredText(GuiGraphics g, String value, float centerX, float y, int color, boolean shadow) {
         if (value == null) return;
-        g.drawString(Minecraft.getInstance().font, value, centerX - textWidth(value) / 2.0F, y, color, shadow);
+        g.drawString(Minecraft.getInstance().font, value, Math.round(centerX - textWidth(value) / 2.0F), Math.round(y), color, shadow);
     }
 
     public static int textWidth(String value) {

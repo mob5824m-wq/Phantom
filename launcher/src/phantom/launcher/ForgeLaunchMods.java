@@ -32,7 +32,7 @@ final class ForgeLaunchMods {
         Path jar = configuredJar == null || configuredJar.isBlank() ? null : Path.of(configuredJar);
         if (!isPhantom(jar)) jar = findBuild();
         if (jar == null) {
-            log.accept("Forge Phantom jar not found. Build it with gradlew -p forge build or set the Built jar path.");
+            log.accept("Forge Phantom jar not found. Build it with forge/gradlew -p forge build or set the Built jar path.");
             return List.of();
         }
         log.accept("Adding to Forge launch: " + jar.getFileName());

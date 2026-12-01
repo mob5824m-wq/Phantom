@@ -74,13 +74,15 @@ if [ ! -f "$GRADLEW" ]; then
   echo "WARNING: Gradle wrapper not found at $GRADLEW; skipping mod jars." >&2
   exit 0
 fi
-chmod +x "$GRADLEW" 2>/dev/null || true
+FORGE_GRADLEW="$ROOT/forge/gradlew"
+chmod +x "$GRADLEW" "$FORGE_GRADLEW" 2>/dev/null || true
 
 build_jar() {
   label=$1
-  shift
+  wrapper=$2
+  shift 2
   echo "Building $label mod jar..."
-  if (cd "$ROOT" && "$GRADLEW" "$@" --console=plain); then
+  if (cd "$ROOT" && "$wrapper" "$@" --console=plain); then
     echo "Built $label mod jar."
   else
     echo "WARNING: $label mod jar build failed (needs JDK 21 + network access)." >&2
@@ -88,8 +90,8 @@ build_jar() {
   fi
 }
 
-build_jar "NeoForge" build
-build_jar "Fabric" -p fabric build
-build_jar "Forge" -p forge build
+build_jar "NeoForge" "$GRADLEW" build
+build_jar "Fabric" "$GRADLEW" -p fabric build
+build_jar "Forge" "$FORGE_GRADLEW" -p forge build
 
 echo "Mod jars (when built): build/libs/, fabric/build/libs/, forge/build/libs/"

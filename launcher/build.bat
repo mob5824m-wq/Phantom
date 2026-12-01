@@ -86,16 +86,16 @@ if not exist gradlew.bat (
   popd
   goto done
 )
-call :buildjar "NeoForge" "build"
-call :buildjar "Fabric" "-p fabric build"
-call :buildjar "Forge" "-p forge build"
+call :buildjar "NeoForge" "gradlew.bat" "build"
+call :buildjar "Fabric" "gradlew.bat" "-p fabric build"
+call :buildjar "Forge" "forge\gradlew.bat" "-p forge build"
 popd
 echo Mod jars (when built): build\libs\, fabric\build\libs\, forge\build\libs\
 goto done
 
 :buildjar
 echo Building %~1 mod jar...
-call gradlew.bat %~2 --console=plain
+call %~2 %~3 --console=plain
 if errorlevel 1 (
   echo WARNING: %~1 mod jar build failed ^(needs JDK 21 + network access^).
   echo          The launcher still works; auto-injection reports the jar as missing until built.
