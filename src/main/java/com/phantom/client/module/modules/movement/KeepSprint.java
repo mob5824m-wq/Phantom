@@ -1,5 +1,6 @@
 package com.phantom.client.module.modules.movement;
 
+import com.phantom.client.event.events.MovementInputUpdateEvent;
 import com.phantom.client.module.Category;
 import com.phantom.client.module.Module;
 import com.phantom.client.module.settings.BooleanSetting;
@@ -8,7 +9,6 @@ import com.phantom.client.util.Mc;
 import net.minecraft.client.player.Input;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
-import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 
 /** Prevents attacking or item use from interrupting sprint. */
 public final class KeepSprint extends Module {

@@ -1,5 +1,6 @@
 package com.phantom.client.module.modules.movement;
 
+import com.phantom.client.event.events.MovementInputUpdateEvent;
 import com.phantom.client.module.Category;
 import com.phantom.client.module.Module;
 import com.phantom.client.module.settings.BooleanSetting;
@@ -11,7 +12,6 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.game.ServerboundPlayerAbilitiesPacket;
 import net.minecraft.world.entity.player.Abilities;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 
 /**
  * Uses the verified 1.21.1 abilities flight path. A vanilla server will reject

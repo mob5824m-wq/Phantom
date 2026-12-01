@@ -17,7 +17,10 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.common.Tags;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.block.Block;
 import org.joml.Matrix4f;
 
 import java.util.ArrayList;
@@ -25,6 +28,8 @@ import java.util.List;
 
 /** Dedicated ore outline renderer with per-ore colours and tag filtering. */
 public final class OreEsp extends Module {
+    private static final TagKey<Block> COMMON_ORES = TagKey.create(Registries.BLOCK,
+            ResourceLocation.fromNamespaceAndPath("c", "ores"));
     private final ModeSetting filter = mode("Filter", "All Ores", new String[]{"All Ores", "Coal", "Iron", "Copper", "Gold", "Diamond", "Emerald", "Lapis", "Redstone"},
             "Which ore tag to highlight");
     private final BooleanSetting corners = bool("Corners", true, "Draw corner accents");
@@ -76,7 +81,7 @@ public final class OreEsp extends Module {
 
     private boolean matches(BlockState state) {
         String selected = filter.getValue();
-        if ("All Ores".equals(selected) && state.is(Tags.Blocks.ORES)) return true;
+        if ("All Ores".equals(selected) && state.is(COMMON_ORES)) return true;
         boolean matched = switch (selected) {
             case "Coal" -> state.is(BlockTags.COAL_ORES);
             case "Iron" -> state.is(BlockTags.IRON_ORES);

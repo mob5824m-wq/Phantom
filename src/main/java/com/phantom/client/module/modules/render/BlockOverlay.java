@@ -1,9 +1,9 @@
 package com.phantom.client.module.modules.render;
 
+import com.phantom.client.event.events.ScreenOverlayEvent;
 import com.phantom.client.module.Category;
 import com.phantom.client.module.Module;
 import com.phantom.client.module.settings.ModeSetting;
-import net.neoforged.neoforge.client.event.RenderBlockScreenEffectEvent;
 
 /** Suppresses chosen vanilla screen overlays (water, fire/lava glow, suffocation). */
 public final class BlockOverlay extends Module {
@@ -12,24 +12,24 @@ public final class BlockOverlay extends Module {
 
     public BlockOverlay() {
         super("Block Overlay", "Hides selected block screen overlays", Category.RENDER);
-        listen(RenderBlockScreenEffectEvent.class, this::onOverlay);
+        listen(ScreenOverlayEvent.class, this::onOverlay);
     }
 
-    private void onOverlay(RenderBlockScreenEffectEvent event) {
+    private void onOverlay(ScreenOverlayEvent event) {
         if (event == null || event.getOverlayType() == null) return;
         String selected = mode.getValue();
         if ("None".equals(selected)) return;
         if ("All".equals(selected)) {
-            event.setCanceled(true);
+            event.setCancelled(true);
             return;
         }
-        RenderBlockScreenEffectEvent.OverlayType type = event.getOverlayType();
+        ScreenOverlayEvent.OverlayType type = event.getOverlayType();
         boolean cancel = switch (selected) {
-            case "Water" -> type == RenderBlockScreenEffectEvent.OverlayType.WATER;
-            case "Fire", "Lava/Fire" -> type == RenderBlockScreenEffectEvent.OverlayType.FIRE;
-            case "Block" -> type == RenderBlockScreenEffectEvent.OverlayType.BLOCK;
+            case "Water" -> type == ScreenOverlayEvent.OverlayType.WATER;
+            case "Fire", "Lava/Fire" -> type == ScreenOverlayEvent.OverlayType.FIRE;
+            case "Block" -> type == ScreenOverlayEvent.OverlayType.BLOCK;
             default -> false;
         };
-        if (cancel) event.setCanceled(true);
+        if (cancel) event.setCancelled(true);
     }
 }

@@ -1,12 +1,12 @@
 package com.phantom.client.module.modules.player;
 
+import com.phantom.client.event.events.MouseScrollEvent;
 import com.phantom.client.module.Category;
 import com.phantom.client.module.Module;
 import com.phantom.client.module.settings.KeybindSetting;
 import com.phantom.client.util.Mc;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket;
-import net.neoforged.neoforge.client.event.InputEvent;
 import org.lwjgl.glfw.GLFW;
 
 /** Scrolls or presses bound keys to cycle the hotbar. */
@@ -21,12 +21,13 @@ public final class ItemScroller extends Module {
 
     public ItemScroller() {
         super("ItemScroller", "Scrolls the hotbar with the wheel or bound keys.", Category.PLAYER);
-        listen(InputEvent.MouseScrollingEvent.class, this::onScroll);
+        listen(MouseScrollEvent.class, this::onScroll);
     }
 
-    private void onScroll(InputEvent.MouseScrollingEvent event) {
-        if (!Mc.inGame() || Mc.mc().screen != null || Math.abs(event.getScrollDeltaY()) < 1.0E-6) return;
+    private void onScroll(MouseScrollEvent event) {
+        if (!Mc.inGame() || Mc.player().isSpectator() || Mc.mc().screen != null || Math.abs(event.getScrollDeltaY()) < 1.0E-6) return;
         cycle(event.getScrollDeltaY() > 0.0 ? -1 : 1);
+        event.setCancelled(true);
     }
 
     @Override

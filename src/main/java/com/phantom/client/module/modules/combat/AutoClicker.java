@@ -1,5 +1,6 @@
 package com.phantom.client.module.modules.combat;
 
+import com.phantom.client.event.events.InteractionInputEvent;
 import com.phantom.client.PhantomClient;
 import com.phantom.client.event.events.AttackEvent;
 import com.phantom.client.module.Category;
@@ -14,8 +15,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.InputEvent;
-import net.neoforged.neoforge.common.NeoForge;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -37,17 +36,14 @@ public final class AutoClicker extends Module {
         range = number("Range", 4.5, 2.0, 6.0, 0.1, "Reach used to find entities to attack");
         button = mode("Button", "Left", new String[]{"Left", "Right"}, "Which mouse button to automate");
         activation = mode("Activation", "Hold", new String[]{"Hold", "Always"}, "When the clicker is active");
-        // The vanilla key mapping runs on NeoForge's bus, so it is cancelled here
-        // rather than through Phantom's own event bus.
-        NeoForge.EVENT_BUS.addListener(InputEvent.InteractionKeyMappingTriggered.class, this::onInteractionKey);
+        listen(InteractionInputEvent.class, this::onInteractionKey);
     }
 
-    private void onInteractionKey(InputEvent.InteractionKeyMappingTriggered event) {
+    private void onInteractionKey(InteractionInputEvent event) {
         if (!isEnabled() || !Mc.inGame()) return;
         boolean left = "Left".equals(button.getValue());
         if ((left && event.isAttack()) || (!left && event.isUseItem())) {
-            event.setCanceled(true);
-            event.setSwingHand(false);
+            event.setCancelled(true);
         }
     }
 

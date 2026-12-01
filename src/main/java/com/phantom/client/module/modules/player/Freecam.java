@@ -1,5 +1,6 @@
 package com.phantom.client.module.modules.player;
 
+import com.phantom.client.event.events.MovementInputUpdateEvent;
 import com.phantom.client.module.Category;
 import com.phantom.client.module.Module;
 import com.phantom.client.module.settings.KeybindSetting;
@@ -10,7 +11,6 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 import org.lwjgl.glfw.GLFW;
 
 /**

@@ -1,0 +1,25 @@
+modLoader = "javafml"
+loaderVersion = "[52,)"
+license = "MIT"
+clientSideOnly = true
+
+[[mods]]
+modId = "phantom"
+version = "${version}"
+displayName = "Phantom Client"
+authors = "Phantom Team"
+description = "A modular utility and PvP client for Minecraft."
+
+[[dependencies.phantom]]
+modId = "forge"
+mandatory = true
+versionRange = "[${forge},53)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.phantom]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[${minecraft}]"
+ordering = "NONE"
+side = "CLIENT"

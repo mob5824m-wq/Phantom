@@ -1,5 +1,6 @@
 package com.phantom.client.module.modules.render;
 
+import com.phantom.client.event.events.NameTagEvent;
 import com.phantom.client.module.Category;
 import com.phantom.client.module.Module;
 import com.phantom.client.module.settings.BooleanSetting;
@@ -12,8 +13,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
-import net.neoforged.neoforge.client.event.RenderNameTagEvent;
-import net.neoforged.neoforge.common.util.TriState;
 
 /** Rewrites the vanilla name tag text with distance, health and custom colour. */
 public final class Nametags extends Module {
@@ -28,28 +27,28 @@ public final class Nametags extends Module {
 
     public Nametags() {
         super("Nametags", "Customises entity name tags", Category.RENDER);
-        listen(RenderNameTagEvent.class, this::onNameTag);
+        listen(NameTagEvent.class, this::onNameTag);
     }
 
-    private void onNameTag(RenderNameTagEvent event) {
+    private void onNameTag(NameTagEvent event) {
         if (event == null) return;
         Entity entity = event.getEntity();
         if (entity == null || Mc.player() == null) {
-            event.setCanRender(TriState.DEFAULT);
+            event.setVisibility(NameTagEvent.Visibility.DEFAULT);
             return;
         }
         boolean isPlayer = entity instanceof Player;
         if ((isPlayer && !players.getValue()) || (!isPlayer && !mobs.getValue())) {
-            event.setCanRender(TriState.DEFAULT);
+            event.setVisibility(NameTagEvent.Visibility.DEFAULT);
             return;
         }
         double dist = Mc.player().distanceTo(entity);
         if (dist > maxDistance.getValue()) {
-            event.setCanRender(TriState.FALSE);
+            event.setVisibility(NameTagEvent.Visibility.HIDE);
             return;
         }
         if (hideInvisible.getValue() && entity.isInvisibleTo(Mc.player())) {
-            event.setCanRender(TriState.FALSE);
+            event.setVisibility(NameTagEvent.Visibility.HIDE);
             return;
         }
 
@@ -61,6 +60,6 @@ public final class Nametags extends Module {
         }
         int rgb = !isPlayer && entity instanceof Monster ? hostileColor.getValue() : color.getValue();
         event.setContent(Component.literal(text.toString()).withStyle(Style.EMPTY.withColor(rgb)));
-        event.setCanRender(TriState.TRUE);
+        event.setVisibility(NameTagEvent.Visibility.SHOW);
     }
 }

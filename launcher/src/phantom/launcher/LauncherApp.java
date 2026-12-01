@@ -1229,6 +1229,7 @@ public final class LauncherApp extends JFrame {
         String extraJvm = config.jvmArgs;
         ModLoaderInstaller.Type loaderType = ModLoaderInstaller.Type.parse(config.modLoader);
         String requestedLoaderVersion = config.loaderVersion;
+        String configuredModJar = config.modJarPath;
         boolean autoInstallLoader = config.autoInstallLoader;
         AtomicReference<String> launchVersion = new AtomicReference<>(config.selectedVersion);
         AtomicReference<AuthResult> refreshed = new AtomicReference<>();
@@ -1256,7 +1257,8 @@ public final class LauncherApp extends JFrame {
                     if (autoInstallLoader && loaderType != ModLoaderInstaller.Type.NONE) {
                         publish(new LaunchProgress(1, "Loader", "Preparing " + loaderType.display()));
                         ModLoaderInstaller.Result loaderResult = loaderInstaller.ensureInstalled(
-                                loaderType, selected.id, requestedLoaderVersion, progress, cancelled, null);
+                                loaderType, install.resolveVersion(selected.id, progress).minecraftVersion,
+                                requestedLoaderVersion, progress, cancelled, launchJava);
                         launchVersion.set(loaderResult.versionId());
                         config.selectedVersion = loaderResult.versionId();
                         config.save();
@@ -1277,8 +1279,12 @@ public final class LauncherApp extends JFrame {
                             updatePreflight();
                         });
                     }
+                    List<String> modArguments = FabricLaunchMods.prepare(install.gameDir(), resolved,
+                            configuredModJar, extraJvm, progress, cancelled, console::appendSystem);
+                    List<Path> launchMods = ForgeLaunchMods.prepare(install.gameDir(), resolved,
+                            configuredModJar, console::appendSystem);
                     MinecraftInstall.Preparation preparation = install.prepare(
-                            resolved, usable, launchRam, extraJvm, progress, cancelled, launchJava);
+                            resolved, usable, launchRam, extraJvm, progress, cancelled, launchJava, modArguments, launchMods);
                     throwIfCancelled(cancelled);
                     launchState = LaunchState.STARTING;
                     publish(new LaunchProgress(99, "Starting", "Game process"));

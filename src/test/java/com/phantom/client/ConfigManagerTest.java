@@ -26,6 +26,24 @@ class ConfigManagerTest {
     Path gameDirectory;
 
     @Test
+    void fabricSettingsDoNotOverwriteNeoForgeSettings() throws IOException {
+        ConfigManager neoForge = new ConfigManager(gameDirectory);
+        neoForge.setClickGuiKey(0x42);
+        neoForge.save();
+        Path neoForgeFile = gameDirectory.resolve("phantom/client.json");
+        String original = Files.readString(neoForgeFile);
+
+        ConfigManager fabric = new ConfigManager(gameDirectory, "phantom-fabric");
+        fabric.setClickGuiKey(0x43);
+        fabric.save();
+        assertEquals(original, Files.readString(neoForgeFile));
+
+        ConfigManager reopened = new ConfigManager(gameDirectory, "phantom-fabric");
+        reopened.load();
+        assertEquals(0x43, reopened.getClickGuiKey());
+    }
+
+    @Test
     void createRenameAndDeleteProfiles() {
         ConfigManager manager = new ConfigManager(gameDirectory);
         Path profiles = gameDirectory.resolve("phantom").resolve("profiles");

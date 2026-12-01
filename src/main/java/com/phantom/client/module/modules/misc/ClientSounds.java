@@ -1,5 +1,6 @@
 package com.phantom.client.module.modules.misc;
 
+import com.phantom.client.event.events.KeyInputEvent;
 import com.phantom.client.module.Category;
 import com.phantom.client.module.Module;
 import com.phantom.client.module.settings.BooleanSetting;
@@ -8,7 +9,6 @@ import com.phantom.client.util.Mc;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.sounds.SoundEvents;
-import net.neoforged.neoforge.client.event.InputEvent;
 import org.lwjgl.glfw.GLFW;
 
 /** Plays vanilla UI sounds on module toggles and key presses (no audio files). */
@@ -19,7 +19,7 @@ public final class ClientSounds extends Module {
 
     public ClientSounds() {
         super("Client Sounds", "Plays vanilla UI sounds on client events", Category.MISC);
-        listen(InputEvent.Key.class, this::onKey);
+        listen(KeyInputEvent.class, this::onKey);
     }
 
     @Override
@@ -28,7 +28,7 @@ public final class ClientSounds extends Module {
     @Override
     protected void onDisable() { if (onToggle.getValue()) play(); }
 
-    private void onKey(InputEvent.Key event) {
+    private void onKey(KeyInputEvent event) {
         if (onKeypress.getValue() && event != null && event.getAction() == GLFW.GLFW_PRESS) play();
     }
 

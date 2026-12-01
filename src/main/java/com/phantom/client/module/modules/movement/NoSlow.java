@@ -1,12 +1,12 @@
 package com.phantom.client.module.modules.movement;
 
+import com.phantom.client.event.events.MovementInputUpdateEvent;
 import com.phantom.client.module.Category;
 import com.phantom.client.module.Module;
 import com.phantom.client.module.settings.BooleanSetting;
 import com.phantom.client.util.Mc;
 import net.minecraft.client.player.Input;
 import net.minecraft.client.player.LocalPlayer;
-import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 
 /**
  * Vanilla multiplies impulses by 0.2 <em>after</em> this event while an item is

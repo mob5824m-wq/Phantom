@@ -19,6 +19,8 @@ java {
     withSourcesJar()
 }
 
+sourceSets.main.java.srcDir "src/neoforge/java"
+
 runs {
     configureEach {
         systemProperty 'forge.logging.markers', 'REGISTRIES'

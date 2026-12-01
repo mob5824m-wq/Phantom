@@ -1,14 +1,13 @@
 package com.phantom.client.module.modules.player;
 
+import com.phantom.client.event.events.ChatDisplayEvent;
+import com.phantom.client.event.events.NameTagEvent;
 import com.phantom.client.module.Category;
 import com.phantom.client.module.Module;
 import com.phantom.client.module.settings.BooleanSetting;
 import com.phantom.client.module.settings.ModeSetting;
 import com.phantom.client.util.Mc;
 import net.minecraft.network.chat.Component;
-import net.neoforged.neoforge.client.event.ClientChatReceivedEvent;
-import net.neoforged.neoforge.client.event.RenderNameTagEvent;
-import net.neoforged.neoforge.common.util.TriState;
 
 /** Replaces the local player's name in nameplates and, optionally, in chat. */
 public final class NameProtect extends Module {
@@ -20,20 +19,20 @@ public final class NameProtect extends Module {
 
     public NameProtect() {
         super("NameProtect", "Hides the local player's name.", Category.PLAYER);
-        listen(RenderNameTagEvent.class, this::onNameTag);
-        listen(ClientChatReceivedEvent.class, this::onChat);
+        listen(NameTagEvent.class, this::onNameTag);
+        listen(ChatDisplayEvent.class, this::onChat);
     }
 
-    private void onNameTag(RenderNameTagEvent event) {
+    private void onNameTag(NameTagEvent event) {
         if (!Mc.inGame() || event.getEntity() != Mc.player()) return;
         if ("Hidden".equals(replacement.getValue())) {
-            event.setCanRender(TriState.FALSE);
+            event.setVisibility(NameTagEvent.Visibility.HIDE);
             return;
         }
         event.setContent(Component.literal(replacement.getValue()));
     }
 
-    private void onChat(ClientChatReceivedEvent event) {
+    private void onChat(ChatDisplayEvent event) {
         if (!chat.getValue() || !Mc.inGame()) return;
         String name = Mc.player().getGameProfile().getName();
         String text = event.getMessage().getString();
