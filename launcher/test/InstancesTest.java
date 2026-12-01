@@ -1,6 +1,8 @@
 package phantom.launcher;
 
 import java.nio.file.Path;
+import java.util.List;
+import java.util.function.Function;
 
 /** Offline test for the per-(version, loader) sandbox layout and loader detection. */
 public class InstancesTest {
@@ -46,7 +48,36 @@ public class InstancesTest {
         eq("a_b_c", Instances.safe("a/b c"));
         eq("unknown", Instances.safe("  "));
 
+        // Changing the Mod loader box re-points the Version box so the two agree about what launches.
+        List<String> available = List.of("1.21.1", "1.8.9", "neoforge-21.1.268", "fabric-loader-0.16.10-1.21.1");
+        Function<String, String> minecraftOf = id -> switch (id) {
+            case "neoforge-21.1.268", "fabric-loader-0.16.10-1.21.1", "1.21.1-forge-52.1.0" -> "1.21.1";
+            default -> Instances.vanillaVersion(id);
+        };
+        // "None" over an installed NeoForge profile falls back to the plain Minecraft version...
+        eq("1.21.1", Instances.versionForLoader(Instances.VANILLA, "neoforge-21.1.268", available, minecraftOf));
+        // ...but a plain version is kept.
+        isNull(Instances.versionForLoader(Instances.VANILLA, "1.8.9", available, minecraftOf));
+        // Picking Fabric over the NeoForge profile selects Fabric's installed profile for the same version.
+        eq("fabric-loader-0.16.10-1.21.1", Instances.versionForLoader(Instances.FABRIC, "neoforge-21.1.268", available, minecraftOf));
+        // Picking NeoForge over plain 1.21.1 selects the installed NeoForge profile.
+        eq("neoforge-21.1.268", Instances.versionForLoader(Instances.NEOFORGE, "1.21.1", available, minecraftOf));
+        // Staying on the same loader keeps the selection.
+        isNull(Instances.versionForLoader(Instances.NEOFORGE, "neoforge-21.1.268", available, minecraftOf));
+        // With no Forge profile installed, Forge over the NeoForge profile falls back to plain 1.21.1,
+        // and Forge over plain 1.21.1 keeps it (auto-install upgrades it at launch).
+        eq("1.21.1", Instances.versionForLoader(Instances.FORGE, "neoforge-21.1.268", available, minecraftOf));
+        isNull(Instances.versionForLoader(Instances.FORGE, "1.21.1", available, minecraftOf));
+        // A profile whose Minecraft version is unknown (not installed locally) is left alone.
+        isNull(Instances.versionForLoader(Instances.VANILLA, "neoforge-20.4.1", available, id -> null));
+
         System.out.println("InstancesTest PASS");
+    }
+
+    private static void isNull(Object actual) {
+        if (actual != null) {
+            throw new AssertionError("Expected null, got " + actual);
+        }
     }
 
     private static void eq(Object expected, Object actual) {

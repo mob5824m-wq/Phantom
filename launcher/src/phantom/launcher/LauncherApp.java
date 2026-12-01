@@ -41,6 +41,7 @@ import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -346,6 +347,8 @@ public final class LauncherApp extends JFrame {
         });
         versionCombo.addActionListener(e -> {
             saveSettings();
+            // Picking an installed loader profile selects that loader family in the Mod loader box.
+            syncLoaderToSelectedVersion();
             refreshJavaStatus();
             updatePreflight();
         });
@@ -391,6 +394,11 @@ public final class LauncherApp extends JFrame {
         loaderCombo.setSelectedItem(ModLoaderInstaller.Type.parse(config.modLoader));
         loaderCombo.addActionListener(e -> {
             saveSettings();
+            // The Version box is what launches, so re-point it at the chosen loader (or plain Minecraft
+            // for "None") instead of keeping whatever loader profile was selected before.
+            if (loaderCombo.getSelectedItem() instanceof ModLoaderInstaller.Type type) {
+                syncVersionToLoader(type);
+            }
             updatePreflight();
         });
         loaderVersionField = textField(config.loaderVersion, 12);
@@ -975,6 +983,62 @@ public final class LauncherApp extends JFrame {
         return new Instance(Instances.dir(config.gameDirPath(), minecraftVersion, family), family);
     }
 
+    /**
+     * Re-points the Version box after the Mod loader box changed: "None" selects the plain Minecraft
+     * version, a loader selects that loader's installed profile when one is listed (so it launches even
+     * with auto-install off), otherwise the plain version, which auto-install upgrades at launch.
+     */
+    private void syncVersionToLoader(ModLoaderInstaller.Type loader) {
+        MinecraftInstall.VersionEntry selected = selectedVersion();
+        if (selected == null || loaderCombo == null || versionCombo == null) {
+            return;
+        }
+        String wantedFamily = loader == ModLoaderInstaller.Type.NONE
+                ? Instances.VANILLA : loader.name().toLowerCase(java.util.Locale.ROOT);
+        List<String> available = new ArrayList<>();
+        for (int i = 0; i < versionCombo.getItemCount(); i++) {
+            available.add(versionCombo.getItemAt(i).id);
+        }
+        String target = Instances.versionForLoader(wantedFamily, selected.id, available, this::minecraftVersionOf);
+        if (target == null || target.equals(selected.id)) {
+            return;
+        }
+        for (int i = 0; i < versionCombo.getItemCount(); i++) {
+            if (versionCombo.getItemAt(i).id.equals(target)) {
+                // Fires the version listener, which saves the new selection and updates the preflight.
+                versionCombo.setSelectedItem(versionCombo.getItemAt(i));
+                return;
+            }
+        }
+    }
+
+    /** Selecting an installed loader profile in the Version box selects that family in the Mod loader box. */
+    private void syncLoaderToSelectedVersion() {
+        MinecraftInstall.VersionEntry selected = selectedVersion();
+        if (selected == null || loaderCombo == null) {
+            return;
+        }
+        ModLoaderInstaller.Type type = switch (Instances.loaderFamily(selected.id, null)) {
+            case Instances.NEOFORGE -> ModLoaderInstaller.Type.NEOFORGE;
+            case Instances.FORGE -> ModLoaderInstaller.Type.FORGE;
+            case Instances.FABRIC -> ModLoaderInstaller.Type.FABRIC;
+            default -> null;
+        };
+        if (type != null && loaderCombo.getSelectedItem() != type) {
+            loaderCombo.setSelectedItem(type);
+        }
+    }
+
+    /** The base Minecraft version of a listed id: itself when plain, otherwise the profile's parent. */
+    private String minecraftVersionOf(String id) {
+        String vanilla = Instances.vanillaVersion(id);
+        if (vanilla != null) {
+            return vanilla;
+        }
+        MinecraftInstall.ResolvedVersion resolved = install == null ? null : install.resolveVersionLocal(id);
+        return resolved == null || resolved.minecraftVersion == null ? null : resolved.minecraftVersion;
+    }
+
     /** Points the Mods tab, mod install, diagnostics and log viewer at the active sandbox. */
     private void refreshInstanceTargets() {
         Instance instance = currentInstance();
@@ -1120,7 +1184,17 @@ public final class LauncherApp extends JFrame {
     }
 
     private void applyGameDirChange() {
-        saveSettings();
+        applyGameDirChange(true);
+    }
+
+    /**
+     * @param saveUiFields false when the caller has just copied a profile into both the widgets and the
+     *        config, so that re-reading the (possibly stale) Version box cannot overwrite the profile
+     */
+    private void applyGameDirChange(boolean saveUiFields) {
+        if (saveUiFields) {
+            saveSettings();
+        }
         install = new MinecraftInstall(config.gameDirPath(), console::appendSystem);
         loaderInstaller = new ModLoaderInstaller(config.gameDirPath(), console::appendSystem);
         activeInstanceDir = null; // force the sandbox targets to recompute for the new directory
@@ -1781,7 +1855,11 @@ public final class LauncherApp extends JFrame {
         loaderCombo.setSelectedItem(ModLoaderInstaller.Type.parse(config.modLoader));
         loaderVersionField.setText(config.loaderVersion);
         autoInstallBox.setSelected(config.autoInstallLoader);
-        applyGameDirChange();
+        // The widget listeners above save whatever the Version box shows, which may still be the previous
+        // directory's or loader's entry; the profile's own version wins.
+        config.selectedVersion = profile.version;
+        config.save();
+        applyGameDirChange(false);
         setStatus("Applied profile: " + profile.name, UiTheme.SUCCESS);
     }
 

@@ -94,6 +94,12 @@ The instance is passed to the game as `--gameDir` (and is the process working di
 `resourcepacks/`, `logs/` and `crash-reports/` are completely isolated from every other version and
 loader. A Fabric mod can no longer crash a NeoForge launch, and 1.21.1 mods never load into 1.8.9.
 
+The **Version** and **Mod loader** boxes on the Settings tab stay in step, because the Version box is
+what actually launches: choosing **None** switches it to the plain Minecraft version, choosing a loader
+switches it to that loader's installed profile for the same Minecraft version when one is listed (so
+it launches even with auto-install off), and otherwise leaves the plain version for **Auto-install on
+launch** to upgrade. Picking an installed loader profile in the Version box selects that loader in turn.
+
 Shared, read-only game data — `versions/`, `libraries/`, `assets/` and extracted natives — stays in
 the base game directory and is reused across instances, so nothing is duplicated. Upgrading a loader
 within the same Minecraft version (e.g. NeoForge 21.1.176 → 21.1.268) keeps the same `1.21.1-neoforge`
