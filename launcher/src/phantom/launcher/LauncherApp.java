@@ -138,11 +138,46 @@ public final class LauncherApp extends JFrame {
     private SwingWorker<Integer, LaunchProgress> launchWorker;
 
     public static void main(String[] args) {
+        for (String arg : args) {
+            if (arg.equals("--version") || arg.equals("-v")) {
+                System.exit(printVersion());
+            }
+        }
         SwingUtilities.invokeLater(() -> {
             UiTheme.install();
             new LauncherApp().setVisible(true);
         });
     }
+
+    /**
+     * Headless self-check used by the installer build: prints the launcher version and the runtime it
+     * runs on, and verifies that every bundled dependency jar is on the classpath (the packaged app
+     * is launched with {@code --version} in CI). Returns the process exit code: 0 when healthy.
+     */
+    private static int printVersion() {
+        String version = LauncherApp.class.getPackage().getImplementationVersion();
+        System.out.println("Phantom Client Launcher " + (version == null || version.isBlank() ? "dev" : version));
+        System.out.println("Runtime: Java " + System.getProperty("java.version") + " (" + System.getProperty("java.home") + ")");
+        System.out.println("From: " + AppHome.describe());
+        boolean healthy = true;
+        for (String dependency : BUNDLED_DEPENDENCIES) {
+            try {
+                Class.forName(dependency, false, LauncherApp.class.getClassLoader());
+                System.out.println("Dependency: " + dependency + " - ok");
+            } catch (ClassNotFoundException e) {
+                System.out.println("Dependency: " + dependency + " - MISSING");
+                healthy = false;
+            }
+        }
+        return healthy ? 0 : 2;
+    }
+
+    /** One class per jar in {@code launcher/lib}, proving the packaged classpath includes each. */
+    private static final List<String> BUNDLED_DEPENDENCIES = List.of(
+            "net.raphimc.minecraftauth.MinecraftAuth",
+            "net.lenni0451.commons.httpclient.HttpClient",
+            "net.lenni0451.commons.gson.GsonParser",
+            "com.google.gson.Gson");
 
     private LauncherApp() {
         super("Phantom Client Launcher");

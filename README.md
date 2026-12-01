@@ -27,6 +27,12 @@ and the rest still build. Pass `--launcher-only` to build just the launcher clas
 Gradle or network access. Run it with `./launcher/run.sh` (Linux/macOS/Debian) or
 `launcher\run.bat` (Windows). The launcher uses [MinecraftAuth](https://github.com/RaphiMC/MinecraftAuth) for Microsoft device-code auth.
 
+To install the launcher instead of running it from the checkout, build the installers with
+`bash package.sh` / `package.bat` (needs a JDK 21+): a self-contained app that bundles a Java 21
+runtime and the mod jars, as `.exe`/`.msi`, `.dmg`/`.pkg` and `.deb`/`.rpm` installers plus a
+portable archive. CI builds them on every push and attaches them to GitHub Releases on `v*` tags;
+see [Install](launcher/README.md#install).
+
 The Phantom launcher **auto-injects** this jar at launch (NeoForge copies it into the instance's
 `mods/`; Fabric and Forge load it without copying), so no manual install is needed. Each Minecraft
 version and mod loader runs in its own **sandbox** under `.minecraft/instances/<version>-<loader>/`,

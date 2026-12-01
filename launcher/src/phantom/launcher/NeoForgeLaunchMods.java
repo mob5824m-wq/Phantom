@@ -62,7 +62,7 @@ final class NeoForgeLaunchMods {
     }
 
     private static Path findBuild() throws IOException {
-        for (Path dir : List.of(Path.of("build/libs"), Path.of("../build/libs"))) {
+        for (Path dir : AppHome.withBundled("build/libs", "../build/libs")) {
             if (!Files.isDirectory(dir)) {
                 continue;
             }

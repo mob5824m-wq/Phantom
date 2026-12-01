@@ -67,9 +67,10 @@ public final class JavaRuntime {
     }
 
     /**
-     * Prefers an explicitly configured runtime, then JAVA_HOME, then PATH, and finally
-     * lets ProcessBuilder resolve a bare "java". An invalid configured runtime is returned
-     * (rather than silently replaced) so the UI can explain why the selection is unusable.
+     * Prefers an explicitly configured runtime, then JAVA_HOME, then the JVM the launcher itself is
+     * running on (the bundled runtime of the installed app, so no separate Java install is needed),
+     * then PATH, and finally lets ProcessBuilder resolve a bare "java". An invalid configured runtime
+     * is returned (rather than silently replaced) so the UI can explain why the selection is unusable.
      */
     public static Probe detect(String configured) {
         return detect(configured, MINIMUM_MAJOR);
@@ -88,6 +89,10 @@ public final class JavaRuntime {
             if (home != null) {
                 candidates.add(home.resolve("bin").resolve(executableName()).toString());
             }
+        }
+        Path own = pathOrNull(System.getProperty("java.home", ""));
+        if (own != null) {
+            candidates.add(own.resolve("bin").resolve(executableName()).toString());
         }
         String path = System.getenv("PATH");
         if (path != null) {
