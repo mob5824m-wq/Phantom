@@ -76,8 +76,23 @@ public final class Packager {
     private boolean bundleModJars = true;
     private boolean requireModJars = false;
 
-    public static void main(String[] args) throws Exception {
-        System.exit(new Packager().run(args));
+    public static void main(String[] args) {
+        int code;
+        try {
+            code = new Packager().run(args);
+        } catch (Exception e) {
+            StringBuilder trace = new StringBuilder();
+            for (StackTraceElement element : e.getStackTrace()) {
+                if (element.getClassName().startsWith("Packager")) {
+                    trace.append("    at ").append(element).append(System.lineSeparator());
+                }
+            }
+            report("Packager failed: " + e, trace.toString());
+            code = 1;
+        }
+        if (code != 0) {
+            System.exit(code);
+        }
     }
 
     private int run(String[] args) throws Exception {
@@ -133,10 +148,11 @@ public final class Packager {
             deleteRecursively(image);
         }
         Files.createDirectories(dest);
-        List<String> common = commonJpackageArgs(jpackage, input, bundled.isEmpty() ? null : modJars);
+        List<String> imageArgs = imageArgs(jpackage, input, bundled.isEmpty() ? null : modJars);
+        List<String> extras = installerExtras();
 
         // 1. The unpacked image: what the installers ship and what the portable archive contains.
-        run(jpackage, "app-image", common);
+        run(jpackage, "app-image", imageArgs, extras);
         if (!Files.isDirectory(image)) {
             return fail("jpackage did not produce the application image at " + image);
         }
@@ -155,10 +171,10 @@ public final class Packager {
                 continue;
             }
             try {
-                run(jpackage, type, common);
-            } catch (IOException e) {
+                run(jpackage, type, imageArgs, extras);
+            } catch (IOException | InterruptedException e) {
                 failures++;
-                System.out.println("ERROR: " + type + " installer failed: " + e.getMessage());
+                report(type + " installer failed: " + e.getMessage().lines().findFirst().orElse(""), e.getMessage());
             }
         }
 
@@ -407,7 +423,11 @@ public final class Packager {
         }
     }
 
-    private List<String> commonJpackageArgs(Path jpackage, Path input, Path modJars) {
+    /**
+     * Options valid for every bundle type, including {@code app-image}: jpackage rejects installer-only
+     * options (shortcuts, menu groups, maintainers, upgrade ids) when building the bare image.
+     */
+    private List<String> imageArgs(Path jpackage, Path input, Path modJars) {
         List<String> args = new ArrayList<>(List.of(
                 jpackage.toString(),
                 "--name", name,
@@ -433,41 +453,40 @@ public final class Packager {
                     "--mac-package-identifier", "com.phantom.client.launcher",
                     "--mac-package-name", name,
                     "--mac-app-category", "games"));
-        } else if (WINDOWS) {
-            args.addAll(List.of(
-                    "--win-shortcut",
-                    "--win-menu",
-                    "--win-menu-group", "Games",
-                    "--win-per-user-install",
-                    "--win-upgrade-uuid", WIN_UPGRADE_UUID));
-        } else {
-            args.addAll(List.of(
-                    "--linux-shortcut",
-                    "--linux-menu-group", "Games",
-                    "--linux-deb-maintainer", maintainer));
         }
         return args;
     }
 
-    private void run(Path jpackage, String type, List<String> common) throws IOException {
-        List<String> command = new ArrayList<>(common);
-        command.add(1, "--type");
-        command.add(2, type);
-        System.out.println("==> jpackage --type " + type);
-        int exit;
-        try {
-            Process process = new ProcessBuilder(command).inheritIO().start();
-            if (!process.waitFor(15, TimeUnit.MINUTES)) {
-                process.destroyForcibly();
-                throw new IOException("jpackage --type " + type + " timed out");
-            }
-            exit = process.exitValue();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IOException("interrupted while running jpackage", e);
+    /** Installer-only options for this platform (shortcuts, menu entries, package metadata). */
+    private List<String> installerExtras() {
+        if (WINDOWS) {
+            return List.of(
+                    "--win-shortcut",
+                    "--win-menu",
+                    "--win-menu-group", "Games",
+                    "--win-per-user-install",
+                    "--win-upgrade-uuid", WIN_UPGRADE_UUID);
         }
-        if (exit != 0) {
-            throw new IOException("jpackage --type " + type + " exited with status " + exit);
+        if (MAC) {
+            return List.of();
+        }
+        return List.of(
+                "--linux-shortcut",
+                "--linux-menu-group", "Games",
+                "--linux-deb-maintainer", maintainer);
+    }
+
+    private void run(Path jpackage, String type, List<String> imageArgs, List<String> extras) throws IOException, InterruptedException {
+        List<String> command = new ArrayList<>(imageArgs);
+        command.addAll(List.of("--type", type));
+        if (!type.equals("app-image")) {
+            command.addAll(extras);
+        }
+        System.out.println("==> jpackage --type " + type);
+        Result result = exec(command, 15, true);
+        if (result.exit() != 0) {
+            throw new IOException("jpackage --type " + type + " exited with status " + result.exit()
+                    + (result.output().isBlank() ? "" : ":" + System.lineSeparator() + tail(result.output(), 20)));
         }
     }
 
@@ -489,24 +508,12 @@ public final class Packager {
             throw new IOException("packaged launcher executable not found at " + launcher);
         }
         System.out.println("==> " + launcher + " --version");
-        Process process = new ProcessBuilder(launcher.toString(), "--version").redirectErrorStream(true).start();
-        byte[] output;
-        try (InputStream stream = process.getInputStream()) {
-            output = stream.readAllBytes();
+        Result result = exec(List.of(launcher.toString(), "--version"), 2, true);
+        if (result.exit() != 0) {
+            throw new IOException("packaged launcher --version exited with status " + result.exit()
+                    + (result.output().isBlank() ? "" : ":" + System.lineSeparator() + tail(result.output(), 20)));
         }
-        if (!process.waitFor(2, TimeUnit.MINUTES)) {
-            process.destroyForcibly();
-            throw new IOException("packaged launcher did not exit within 2 minutes");
-        }
-        String text = new String(output, StandardCharsets.UTF_8).strip();
-        if (!text.isEmpty()) {
-            System.out.println(text.indent(4).stripTrailing());
-        }
-        if (process.exitValue() != 0) {
-            throw new IOException("packaged launcher --version exited with status " + process.exitValue()
-                    + "; see its output above");
-        }
-        if (!text.contains("Phantom Client Launcher")) {
+        if (!result.output().contains("Phantom Client Launcher")) {
             System.out.println("WARNING: the packaged launcher printed no banner (GUI-subsystem launchers may not "
                     + "write to a pipe on Windows); relying on its exit code.");
         }
@@ -523,10 +530,9 @@ public final class Packager {
             command = List.of("tar", "-czf", target.toString(), "-C", dest.toString(), image.getFileName().toString());
         }
         try {
-            Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-            if (!process.waitFor() || process.exitValue() != 0) {
-                System.out.println("WARNING: could not write the portable archive: " + output.strip());
+            Result result = exec(command, 10, false);
+            if (result.exit() != 0) {
+                System.out.println("WARNING: could not write the portable archive: " + tail(result.output(), 5));
                 return;
             }
             System.out.println("Portable archive: " + target);
@@ -588,19 +594,10 @@ public final class Packager {
         // Verify it the same way as the image: java -jar <portable> --version must exit 0.
         Path java = javaHome.resolve("bin").resolve(WINDOWS ? "java.exe" : "java");
         System.out.println("==> " + java + " -jar " + target.getFileName() + " --version");
-        Process process = new ProcessBuilder(java.toString(), "-jar", target.toString(), "--version")
-                .redirectErrorStream(true).start();
-        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip();
-        if (!process.waitFor(2, TimeUnit.MINUTES)) {
-            process.destroyForcibly();
-            process.waitFor();
-        }
-        if (!output.isEmpty()) {
-            System.out.println(output.indent(4).stripTrailing());
-        }
-        if (process.exitValue() != 0) {
-            throw new IOException("portable jar --version exited with status " + process.exitValue()
-                    + "; see its output above");
+        Result result = exec(List.of(java.toString(), "-jar", target.toString(), "--version"), 2, true);
+        if (result.exit() != 0) {
+            throw new IOException("portable jar --version exited with status " + result.exit()
+                    + (result.output().isBlank() ? "" : ":" + System.lineSeparator() + tail(result.output(), 20)));
         }
     }
 
@@ -685,7 +682,82 @@ public final class Packager {
     }
 
     private static int fail(String message) {
-        System.err.println("ERROR: " + message);
+        report(message, null);
         return 1;
+    }
+
+    /** Prints an error, and in GitHub Actions also turns it (and the detail's first lines) into annotations. */
+    private static void report(String summary, String detail) {
+        System.err.println("ERROR: " + summary);
+        if (detail != null && !detail.isBlank()) {
+            System.err.println(detail.strip());
+        }
+        if (System.getenv("GITHUB_ACTIONS") == null) {
+            return;
+        }
+        annotate(summary);
+        if (detail == null) {
+            return;
+        }
+        String[] lines = detail.strip().split("\\R");
+        for (int i = 0; i < lines.length && i < 8; i++) {
+            annotate(lines[i]);
+        }
+    }
+
+    private static void annotate(String message) {
+        String clean = message.replace("%", "%25").replace("\r", " ").replace("\n", " ").strip();
+        if (clean.length() > 3000) {
+            clean = clean.substring(0, 3000) + "…";
+        }
+        if (!clean.isEmpty()) {
+            System.out.println("::error title=Phantom Packager::" + clean);
+        }
+    }
+
+    /** The last {@code lines} of {@code text}, for error messages. */
+    private static String tail(String text, int lines) {
+        if (text == null || text.isBlank()) {
+            return "";
+        }
+        String[] all = text.strip().split("\\R");
+        StringBuilder result = new StringBuilder();
+        for (int i = Math.max(0, all.length - lines); i < all.length; i++) {
+            result.append(all[i]).append(System.lineSeparator());
+        }
+        return result.toString().stripTrailing();
+    }
+
+    private record Result(int exit, String output) {
+    }
+
+    /**
+     * Runs {@code command} with its combined output captured (so failures can be reported), echoing
+     * the output, and returns the exit code with the output. Throws when the process does not finish
+     * within {@code timeoutMinutes}.
+     */
+    private static Result exec(List<String> command, long timeoutMinutes, boolean echo) throws IOException, InterruptedException {
+        Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        Thread drain = new Thread(() -> {
+            try (InputStream stream = process.getInputStream()) {
+                stream.transferTo(buffer);
+            } catch (IOException ignored) {
+                // The process died; whatever was captured is still reported.
+            }
+        }, "output-drain");
+        drain.setDaemon(true);
+        drain.start();
+        if (!process.waitFor(timeoutMinutes, TimeUnit.MINUTES)) {
+            process.destroyForcibly();
+            process.waitFor();
+            throw new IOException(command.get(0) + " did not finish within " + timeoutMinutes + " minutes");
+        }
+        drain.join(TimeUnit.SECONDS.toMillis(10));
+        String output = buffer.toString(StandardCharsets.UTF_8);
+        if (echo && !output.isBlank()) {
+            System.out.println(output.stripTrailing());
+        }
+        return new Result(process.exitValue(), output);
     }
 }

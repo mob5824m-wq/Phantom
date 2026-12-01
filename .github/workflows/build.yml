@@ -152,16 +152,31 @@ jobs:
       - name: Install rpmbuild and fakeroot (for the .rpm and .deb installers)
         if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq rpm fakeroot
-      - name: Install WiX 3 (for the .exe and .msi installers)
-        if: runner.os == 'Windows'
-        run: choco install wixtoolset --version 3.14.1 -y --no-progress
+      # WiX 3.14 (needed for .exe/.msi) is preinstalled on the Windows images; jpackage finds it itself.
       - name: Package (Linux/macOS)
         if: runner.os != 'Windows'
-        run: bash package.sh --mod-jars mods-dist --require-mod-jars
+        run: |
+          bash package.sh --mod-jars mods-dist --require-mod-jars > packager.log 2>&1
+          code=$?
+          cat packager.log
+          exit $code
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: cmd
-        run: package.bat --mod-jars mods-dist --require-mod-jars
+        run: |
+          package.bat --mod-jars mods-dist --require-mod-jars > packager.log 2>&1
+          set "CODE=%errorlevel%"
+          type packager.log
+          exit /b %CODE%
+      - name: Surface the packager log in the check summary
+        if: failure()
+        shell: bash
+        run: |-
+          if [ -f packager.log ]; then
+            grep -n -E "error:|ERROR|Exception|FAILED" packager.log | head -10 | while IFS= read -r line; do
+              printf '::error title=Packager output::%s\n' "${line//%/%25}"
+            done
+          fi
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:
