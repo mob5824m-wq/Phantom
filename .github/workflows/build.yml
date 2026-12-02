@@ -80,7 +80,13 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v3
       - name: Build Forge mod
-        run: bash forge/gradlew -p forge build --no-daemon --console=plain
+        run: |
+          cache_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/minecraftforge/forgegradle/mavenizer/caches"
+          mkdir -p "$cache_dir/OpenJDK8U-jdk_x64_linux_8u342b07"
+          printf '\x1f\x8b\x08\x00truncated' > "$cache_dir/OpenJDK8U-jdk_x64_linux_8u342b07.tar.gz"
+          env -u JAVA_HOME_8_X64 bash forge/gradlew -p forge build --no-daemon --console=plain
+          test ! -e "$cache_dir/OpenJDK8U-jdk_x64_linux_8u342b07.tar.gz"
+          test ! -d "$cache_dir/OpenJDK8U-jdk_x64_linux_8u342b07"
       - uses: actions/upload-artifact@v4
         with:
           name: phantom-forge-1.21.1
