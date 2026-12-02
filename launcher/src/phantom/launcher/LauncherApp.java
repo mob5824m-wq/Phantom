@@ -73,6 +73,7 @@ public final class LauncherApp extends JFrame {
     private final ConsolePanel console = new ConsolePanel();
     private final ErrorLogPanel errorLog;
     private final ModsPanel modsPanel;
+    private final ModrinthBrowser modrinthBrowser;
     private final Launcher launcher = new Launcher();
 
     private volatile AuthResult session;
@@ -100,6 +101,7 @@ public final class LauncherApp extends JFrame {
     private JTextField clientIdField;
     private JSlider ramSlider;
     private JCheckBox autoInstallBox;
+    private JCheckBox includePhantomHacksBox;
     private JLabel ramLabel;
     private JLabel javaStatusLabel;
     private JLabel statusLabel;
@@ -112,6 +114,7 @@ public final class LauncherApp extends JFrame {
     private JLabel versionPreflight;
     private JLabel forgePreflight;
     private JLabel loaderPreflight;
+    private JLabel loaderCompatPreflight;
     private JLabel accountPreflight;
     private JLabel stageAuth;
     private JLabel stageFiles;
@@ -187,6 +190,7 @@ public final class LauncherApp extends JFrame {
         loaderInstaller = new ModLoaderInstaller(config.gameDirPath(), console::appendSystem);
         errorLog = new ErrorLogPanel(config.gameDirPath());
         modsPanel = new ModsPanel(config.gameDirPath());
+        modrinthBrowser = new ModrinthBrowser(config.gameDirPath().resolve("instances"));
         errorLog.setDiagnosticsSupplier(() -> new ErrorLogPanel.DiagnosticsContext(
                 config.diagnosticsJson(),
                 javaProbe.display(),
@@ -265,6 +269,7 @@ public final class LauncherApp extends JFrame {
         sectionViews.put("Account", buildAccountTab());
         sectionViews.put("Client", buildClientTab());
         sectionViews.put("Mods", modsPanel);
+        sectionViews.put("Browse Mods", modrinthBrowser);
         sectionViews.put("Profiles", buildProfilesTab());
         sectionViews.put("Diagnostics", buildDiagnosticsTab());
         body.add(contentPanel, BorderLayout.CENTER);
@@ -282,7 +287,7 @@ public final class LauncherApp extends JFrame {
 
         JPanel nav = new JPanel(new GridBagLayout());
         nav.setOpaque(false);
-        String[] sections = {"Launch", "Account", "Client", "Mods", "Profiles", "Diagnostics"};
+        String[] sections = {"Launch", "Account", "Client", "Mods", "Browse Mods", "Profiles", "Diagnostics"};
         for (int i = 0; i < sections.length; i++) {
             String section = sections[i];
             UiTheme.NavButton button = UiTheme.navButton(section);
@@ -347,6 +352,7 @@ public final class LauncherApp extends JFrame {
             case "Account" -> buildAccountTab();
             case "Client" -> buildClientTab();
             case "Mods" -> modsPanel;
+            case "Browse Mods" -> modrinthBrowser;
             case "Profiles" -> buildProfilesTab();
             case "Diagnostics" -> buildDiagnosticsTab();
             default -> buildLaunchTab();
@@ -477,13 +483,16 @@ public final class LauncherApp extends JFrame {
         versionPreflight = UiTheme.chip("Checking version…", UiTheme.MUTED);
         forgePreflight = UiTheme.chip("Checking loader…", UiTheme.MUTED);
         loaderPreflight = UiTheme.chip("Auto-install off", UiTheme.MUTED);
+        loaderCompatPreflight = UiTheme.chip("", UiTheme.MUTED);
+        loaderCompatPreflight.setVisible(false);
         accountPreflight = UiTheme.chip("Checking account…", UiTheme.MUTED);
         addRow(checks, 0, "Directory", dirPreflight);
         addRow(checks, 1, "Runtime", javaPreflight);
         addRow(checks, 2, "Version", versionPreflight);
         addRow(checks, 3, "Detected loader", forgePreflight);
         addRow(checks, 4, "Loader install", loaderPreflight);
-        addRow(checks, 5, "Account", accountPreflight);
+        addRow(checks, 5, "Version + loader", loaderCompatPreflight);
+        addRow(checks, 6, "Account", accountPreflight);
 
         JPanel checklist = new JPanel();
         checklist.setOpaque(false);
@@ -684,6 +693,14 @@ public final class LauncherApp extends JFrame {
         addRow(grid, 0, "Status", modStatusLabel);
         addRow(grid, 1, "Remote version", remoteVersionLabel);
         addRow(grid, 2, "Built jar", withButton(modJarField, browseJar));
+        includePhantomHacksBox = new JCheckBox("Include Phantom hacks (cheats)", config.includePhantomHacks);
+        includePhantomHacksBox.setOpaque(false);
+        includePhantomHacksBox.setForeground(UiTheme.TEXT);
+        includePhantomHacksBox.addActionListener(e -> {
+            config.includePhantomHacks = includePhantomHacksBox.isSelected();
+            saveSettings();
+        });
+        addRow(grid, 3, "", includePhantomHacksBox);
         JPanel buttons = new JPanel();
         buttons.setOpaque(false);
         buttons.setLayout(new BoxLayout(buttons, BoxLayout.X_AXIS));
@@ -955,6 +972,33 @@ public final class LauncherApp extends JFrame {
         }
         UiTheme.updateChip(loaderPreflight, loaderInstallText, loaderInstallColor);
 
+        // Warn when the selected loader does not support the selected version.
+        String minecraftVersionForLoader = selected == null ? config.selectedVersion : selected.id;
+        ModLoaderInstaller.Type compatLoaderType = ModLoaderInstaller.Type.parse(config.modLoader);
+        boolean compatOk = true;
+        String compatMessage = "";
+        if (compatLoaderType != ModLoaderInstaller.Type.NONE && minecraftVersionForLoader != null) {
+            try {
+                List<String> compat = loaderInstaller.installedVersions(compatLoaderType, minecraftVersionForLoader);
+                if (compat.isEmpty()) {
+                    // No installed profile — try the available-versions query to trigger the
+                    // "does not support" exception for clearly incompatible pairs (e.g. 1.8.9 + NeoForge).
+                    loaderInstaller.availableVersions(compatLoaderType, minecraftVersionForLoader);
+                }
+            } catch (IOException e) {
+                compatOk = false;
+                compatMessage = e.getMessage();
+            }
+        }
+        if (!compatOk) {
+            loaderCompatPreflight.setVisible(true);
+            UiTheme.updateChip(loaderCompatPreflight,
+                    compatMessage.isEmpty() ? "Incompatible version + loader" : compatMessage,
+                    UiTheme.DANGER_HOVER);
+        } else {
+            loaderCompatPreflight.setVisible(false);
+        }
+
         boolean signedIn = session != null && !session.isExpired();
         boolean hasToken = config.refreshToken != null && !config.refreshToken.isBlank();
         if (signedIn) {
@@ -1084,6 +1128,7 @@ public final class LauncherApp extends JFrame {
         activeFamily = instance.family();
         modManager = new ModManager(instance.dir());
         modsPanel.setGameDir(instance.dir());
+        modrinthBrowser.setInstance(instance.dir().getFileName().toString());
         errorLog.setGameDir(instance.dir());
         refreshModState();
     }
@@ -1442,11 +1487,12 @@ public final class LauncherApp extends JFrame {
                     Files.createDirectories(instanceDir);
                     publish(new LaunchProgress(34, "Instance", instanceDir.getFileName().toString()));
                     console.appendSystem("Sandbox instance: " + instanceDir);
+                    console.appendSystem("Instance mods folder: " + instanceDir.resolve("mods"));
                     List<String> modArguments = FabricLaunchMods.prepare(instanceDir, resolved,
-                            configuredModJar, extraJvm, progress, cancelled, console::appendSystem);
+                            configuredModJar, extraJvm, progress, cancelled, config.includePhantomHacks, console::appendSystem);
                     List<Path> launchMods = ForgeLaunchMods.prepare(instanceDir, resolved,
-                            configuredModJar, console::appendSystem);
-                    NeoForgeLaunchMods.prepare(instanceDir, resolved, configuredModJar, console::appendSystem);
+                            configuredModJar, config.includePhantomHacks, console::appendSystem);
+                    NeoForgeLaunchMods.prepare(instanceDir, resolved, configuredModJar, config.includePhantomHacks, console::appendSystem);
                     MinecraftInstall.Preparation preparation = install.prepare(
                             resolved, usable, launchRam, extraJvm, progress, cancelled, launchJava, modArguments,
                             launchMods, instanceDir);

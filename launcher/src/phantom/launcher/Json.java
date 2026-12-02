@@ -126,6 +126,23 @@ public final class Json {
         return bool(parent == null ? null : parent.get(key), fallback);
     }
 
+    @SuppressWarnings("unchecked")
+    public static List<String> stringList(Object value) {
+        if (value == null) return List.of();
+        if (value instanceof List<?> list) {
+            List<String> result = new ArrayList<>();
+            for (Object item : list) {
+                result.add(string(item, ""));
+            }
+            return result;
+        }
+        return List.of();
+    }
+
+    public static List<String> stringList(Map<String, Object> parent, String key) {
+        return stringList(parent == null ? null : parent.get(key));
+    }
+
     public static String write(Object value) {
         StringBuilder out = new StringBuilder(256);
         writeValue(out, value);

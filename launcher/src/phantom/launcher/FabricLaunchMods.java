@@ -27,7 +27,10 @@ final class FabricLaunchMods {
 
     static List<String> prepare(Path gameDir, MinecraftInstall.ResolvedVersion version, String configuredJar,
                                 String extraJvm, MinecraftInstall.Progress progress, BooleanSupplier cancelled,
-                                Consumer<String> log) throws IOException {
+                                boolean includePhantomHacks, Consumer<String> log) throws IOException {
+        if (!includePhantomHacks) {
+            return List.of();  // Hacks disabled — skip Phantom injection, keep loader intact.
+        }
         if (!version.mainClass.equals("net.fabricmc.loader.impl.launch.knot.KnotClient")
                 || !MINECRAFT.equals(version.minecraftVersion)) {
             return List.of();

@@ -14,7 +14,10 @@ final class ForgeLaunchMods {
     private ForgeLaunchMods() {}
 
     static List<Path> prepare(Path gameDir, MinecraftInstall.ResolvedVersion version, String configuredJar,
-                              Consumer<String> log) throws IOException {
+                              boolean includePhantomHacks, Consumer<String> log) throws IOException {
+        if (!includePhantomHacks) {
+            return List.of();  // Hacks disabled — skip Phantom injection, keep loader intact.
+        }
         if (!"1.21.1".equals(version.minecraftVersion)
                 || !"net.minecraftforge.bootstrap.ForgeBootstrap".equals(version.mainClass)) return List.of();
 
