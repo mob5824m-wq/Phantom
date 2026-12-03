@@ -100,8 +100,9 @@ public class ModernVersionTest {
         require(classpath.contains("natives-" + os + ".jar"), "native classifier jar should be on the classpath");
         require(!classpath.contains("natives-" + other + ".jar"), "wrong-os native leaked");
         String nativesRoot = dir.resolve("natives-26.3").toAbsolutePath().toString();
-        require(command.contains("-Djava.library.path=" + nativesRoot + java.io.File.separator + "java"), "natives dir not expanded: " + command);
-        require(command.contains("-Djna.tmpdir=" + nativesRoot + java.io.File.separator + "jna"), "jna tmp not expanded");
+        // The version JSON uses forward slashes; MinecraftInstall only substitutes ${natives_directory}.
+        require(command.contains("-Djava.library.path=" + nativesRoot + "/java"), "natives dir not expanded: " + command);
+        require(command.contains("-Djna.tmpdir=" + nativesRoot + "/jna"), "jna tmp not expanded");
         require(command.contains("net.minecraft.client.main.Main"), "main class missing");
     }
 
