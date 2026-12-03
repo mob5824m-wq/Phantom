@@ -283,7 +283,7 @@ public final class UiTheme {
                 g.drawString("PHANTOM", 100, 48);
                 g.setFont(getFont().deriveFont(Font.PLAIN, 12f));
                 g.setColor(MUTED);
-                g.drawString("CLIENT  •  1.21.1 / 1.8.9  •  FABRIC / FORGE / NEOFORGE", 101, 70);
+                g.drawString("CLIENT  •  1.21.1 / 26.3 / 1.8.9  •  FABRIC / FORGE / NEOFORGE", 101, 70);
 
                 g.setColor(ACCENT);
                 g.setStroke(new BasicStroke(2f));

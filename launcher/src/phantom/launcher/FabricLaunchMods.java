@@ -16,7 +16,7 @@ import java.util.zip.ZipFile;
 
 /** Adds compatible JARs through Fabric Loader without copying them into the user's mods folder. */
 final class FabricLaunchMods {
-    private static final String MINECRAFT = "1.21.1";
+    private static final String MINECRAFT = PhantomMods.SUPPORTED_MINECRAFT;
     private static final String API_VERSION = "0.116.1+1.21.1";
     private static final String API_NAME = "fabric-api-" + API_VERSION + ".jar";
     private static final String API_URL = "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/"
@@ -28,9 +28,6 @@ final class FabricLaunchMods {
     static List<String> prepare(Path gameDir, MinecraftInstall.ResolvedVersion version, String configuredJar,
                                 String extraJvm, MinecraftInstall.Progress progress, BooleanSupplier cancelled,
                                 boolean includePhantomHacks, Consumer<String> log) throws IOException {
-        if (!includePhantomHacks) {
-            return List.of();  // Hacks disabled — skip Phantom injection, keep loader intact.
-        }
         if (!version.mainClass.equals("net.fabricmc.loader.impl.launch.knot.KnotClient")
                 || !MINECRAFT.equals(version.minecraftVersion)) {
             return List.of();
@@ -41,25 +38,29 @@ final class FabricLaunchMods {
 
         Path mods = gameDir.resolve("mods");
         List<Path> installed = jars(mods);
-        List<Path> phantom = installed.stream().filter(jar -> hasModId(jar, "phantom")).toList();
-        if (phantom.size() > 1) {
-            throw new IOException("Multiple Fabric Phantom jars are enabled in " + mods + ". Keep only one.");
-        }
         List<Path> additional = new ArrayList<>();
-        if (phantom.isEmpty()) {
-            if (hasDisabledPhantom(mods)) {
-                log.accept("Fabric Phantom is disabled in mods/. Leaving it disabled.");
-                return List.of();
+        // The master switch only controls Phantom itself. Fabric API is still supplied when it is
+        // missing because other installed Fabric mods may depend on it.
+        if (includePhantomHacks) {
+            List<Path> phantom = installed.stream().filter(jar -> hasModId(jar, "phantom")).toList();
+            if (phantom.size() > 1) {
+                throw new IOException("Multiple Fabric Phantom jars are enabled in " + mods + ". Keep only one.");
             }
-            Path configured = configuredJar == null || configuredJar.isBlank() ? null : Path.of(configuredJar);
-            Path client = supportsPhantom(configured) ? configured : findLocalBuild();
-            if (client == null) {
-                log.accept("Fabric Phantom jar not found. Build it with gradlew -p fabric build or set the mod jar path.");
-                return List.of();
+            if (phantom.isEmpty()) {
+                if (hasDisabledPhantom(mods)) {
+                    log.accept("Fabric Phantom is disabled in mods/. Leaving it disabled.");
+                } else {
+                    Path configured = configuredJar == null || configuredJar.isBlank() ? null : Path.of(configuredJar);
+                    Path client = supportsPhantom(configured) ? configured : findLocalBuild();
+                    if (client == null) {
+                        log.accept("Fabric Phantom jar not found. Build it with gradlew -p fabric build or set the mod jar path.");
+                    } else {
+                        additional.add(client.toAbsolutePath().normalize());
+                    }
+                }
+            } else if (!supportsPhantom(phantom.get(0))) {
+                throw new IOException("The enabled Phantom Fabric jar does not target Minecraft " + MINECRAFT + ".");
             }
-            additional.add(client.toAbsolutePath().normalize());
-        } else if (!supportsPhantom(phantom.get(0))) {
-            throw new IOException("The enabled Phantom Fabric jar does not target Minecraft " + MINECRAFT + ".");
         }
 
         if (installed.stream().noneMatch(jar -> hasModId(jar, "fabric-api"))) {

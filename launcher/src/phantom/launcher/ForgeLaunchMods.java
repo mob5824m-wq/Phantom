@@ -18,7 +18,7 @@ final class ForgeLaunchMods {
         if (!includePhantomHacks) {
             return List.of();  // Hacks disabled — skip Phantom injection, keep loader intact.
         }
-        if (!"1.21.1".equals(version.minecraftVersion)
+        if (!PhantomMods.supports(version.minecraftVersion)
                 || !"net.minecraftforge.bootstrap.ForgeBootstrap".equals(version.mainClass)) return List.of();
 
         // Do not duplicate an existing install or undo an explicit disable in the Mods tab.
@@ -46,7 +46,8 @@ final class ForgeLaunchMods {
         for (Path dir : AppHome.withBundled("forge/build/libs", "../forge/build/libs")) {
             if (!Files.isDirectory(dir)) continue;
             try (var files = Files.list(dir)) {
-                Path jar = files.filter(path -> path.getFileName().toString().matches("phantom-forge-1\\.21\\.1-.*\\.jar"))
+                Path jar = files.filter(path -> path.getFileName().toString().matches(
+                                "phantom-forge-" + java.util.regex.Pattern.quote(PhantomMods.SUPPORTED_MINECRAFT) + "-.*\\.jar"))
                         .sorted(Comparator.reverseOrder()).filter(ForgeLaunchMods::isPhantom).findFirst().orElse(null);
                 if (jar != null) return jar;
             }

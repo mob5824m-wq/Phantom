@@ -17,7 +17,12 @@ public final class LauncherConfig {
     public static final int MAX_RAM = 32768;
     public static final int WARN_RAM_MB = 8192;
     public static final String DEFAULT_VERSION = "1.21.1";
+    /** Latest Minecraft release using the year-based version scheme (requires Java 25). */
+    public static final String MODERN_VERSION = "26.3";
     public static final String LEGACY_VERSION = "1.8.9";
+    /** Always offered in the Version box; installed profiles are added on top. */
+    public static final List<String> SUPPORTED_VERSIONS =
+            List.of(DEFAULT_VERSION, MODERN_VERSION, LEGACY_VERSION);
     public static final String DEFAULT_JVM_ARGS = "-XX:+UseG1GC";
 
     public String gameDir;
@@ -246,7 +251,8 @@ public final class LauncherConfig {
                     Json.string(map, "gameDir", LauncherDirectories.defaultGameDir().toString()),
                     Json.string(map, "modLoader", "NONE"),
                     Json.string(map, "loaderVersion", ""),
-                    Json.bool(map, "autoInstallLoader", false));
+                    Json.bool(map, "autoInstallLoader", false),
+                    Json.bool(map, "includePhantomHacks", true));
         }
     }
 }

@@ -28,15 +28,20 @@ final class NeoForgeLaunchMods {
         if (!includePhantomHacks) {
             return List.of();  // Hacks disabled — skip Phantom injection, keep loader intact.
         }
-        if (!"1.21.1".equals(version.minecraftVersion)
+        if (!PhantomMods.supports(version.minecraftVersion)
                 || !Instances.NEOFORGE.equals(Instances.loaderFamily(version.id, version.mainClass))) {
             return List.of();
         }
 
         Path mods = instanceDir.resolve("mods");
 
-        // Detect the currently installed Phantom jar (if any).
+        // Detect the currently installed Phantom jar (if any). A jar disabled in the Mods tab is
+        // deliberately left disabled instead of being replaced with an enabled copy.
         Path existing = findPhantom(mods);
+        if (existing == null && hasDisabledPhantom(mods)) {
+            log.accept("NeoForge Phantom is disabled in mods/. Leaving it disabled.");
+            return List.of();
+        }
 
         // Locate the jar to inject: configured path first, then the build-dir jar.
         Path jar = (configuredJar != null && !configuredJar.isBlank())
@@ -85,12 +90,26 @@ final class NeoForgeLaunchMods {
         }
         try (var files = Files.list(modsDir)) {
             return files.filter(path -> path.getFileName().toString().toLowerCase(Locale.ROOT)
-                            .matches(".*\\.jar(?:\\.disabled(?:-\\d+)?)?"))
+                            .matches(".*\\.jar"))
                     .filter(NeoForgeLaunchMods::isPhantom)
                     .findFirst()
                     .orElse(null);
         } catch (IOException ignored) {
             return null;
+        }
+    }
+
+    /** True when a Phantom jar was deliberately disabled in the Mods tab. */
+    private static boolean hasDisabledPhantom(Path modsDir) {
+        if (!Files.isDirectory(modsDir)) {
+            return false;
+        }
+        try (var files = Files.list(modsDir)) {
+            return files.filter(path -> path.getFileName().toString().toLowerCase(Locale.ROOT)
+                            .matches(".*\\.jar\\.disabled(?:-\\d+)?"))
+                    .anyMatch(NeoForgeLaunchMods::isPhantom);
+        } catch (IOException ignored) {
+            return false;
         }
     }
 

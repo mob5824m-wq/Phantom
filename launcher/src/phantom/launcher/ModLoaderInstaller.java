@@ -350,6 +350,7 @@ public final class ModLoaderInstaller {
             case FABRIC -> text.contains("fabric") && (mc.isBlank() || text.contains(mc))
                     && (loader.isBlank() || text.contains(loader));
             case NEOFORGE -> (text.contains("neoforge") || text.contains("neo-forge"))
+                    && (mc.isBlank() || text.contains(mc))
                     && (loader.isBlank() || text.contains(loader));
             case FORGE -> text.contains("forge") && !text.contains("neoforge") && !text.contains("neo-forge")
                     && (mc.isBlank() || text.contains(mc)) && matchesForgeVersion(json, id, mc, loader);
@@ -421,8 +422,8 @@ public final class ModLoaderInstaller {
         throw new IOException("No release version found in " + metadataUrl);
     }
 
-    private static String neoForgePrefix(String minecraftVersion) throws IOException {
-        String[] parts = minecraftVersion.split("\\.");
+    static String neoForgePrefix(String minecraftVersion) throws IOException {
+        String[] parts = minecraftVersion == null ? new String[0] : minecraftVersion.split("\\.");
         try {
             if (parts.length >= 3 && "1".equals(parts[0])) {
                 int minor = Integer.parseInt(parts[1]);
@@ -435,6 +436,14 @@ public final class ModLoaderInstaller {
                 int minor = Integer.parseInt(parts[1]);
                 if (minor >= 20) {
                     return minor + ".0";
+                }
+            }
+            // Year-based Minecraft versions (26.1, 26.1.2, 26.3, ...). NeoForge adds a
+            // fourth component for the two-part releases: 26.3 -> 26.3.0.*.
+            if ((parts.length == 2 || parts.length == 3) && parts[0].matches("\\d+")) {
+                int year = Integer.parseInt(parts[0]);
+                if (year >= 26) {
+                    return parts.length == 2 ? minecraftVersion + ".0" : minecraftVersion;
                 }
             }
         } catch (NumberFormatException ignored) {

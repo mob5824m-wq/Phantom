@@ -53,7 +53,7 @@ public final class MinecraftInstall {
     /** The supported vanilla versions are always shown; locally installed versions are added too. */
     public List<VersionEntry> detectVersions() {
         Map<String, VersionEntry> byId = new LinkedHashMap<>();
-        for (String id : List.of(LauncherConfig.DEFAULT_VERSION, LauncherConfig.LEGACY_VERSION)) {
+        for (String id : LauncherConfig.SUPPORTED_VERSIONS) {
             byId.put(id, new VersionEntry(id, versionJsonPath(id), false));
         }
 
@@ -87,10 +87,13 @@ public final class MinecraftInstall {
         if (entry.id.equals(LauncherConfig.DEFAULT_VERSION)) {
             return 0;
         }
-        if (entry.id.equals(LauncherConfig.LEGACY_VERSION)) {
+        if (entry.id.equals(LauncherConfig.MODERN_VERSION)) {
             return 1;
         }
-        return entry.installed ? 2 : 3;
+        if (entry.id.equals(LauncherConfig.LEGACY_VERSION)) {
+            return 2;
+        }
+        return entry.installed ? 3 : 4;
     }
 
     /** Scans version folders and Mojang launcher_profiles.json for NeoForge installs. */

@@ -1,8 +1,10 @@
 #!/bin/sh
 # Builds the installable Phantom launcher with jpackage: a self-contained application image that
-# bundles a Java 21 runtime and the built mod jars (so no Java install is needed to run it), the
-# platform installer(s), and a portable archive of the image. Needs a JDK 21+ (not a JRE) and the
-# launcher classes, which are built first. Linux / macOS / Debian.
+# bundles the JDK's Java runtime and the built mod jars (so no Java install is needed to run it),
+# the platform installer(s), and a portable archive of the image. Needs a JDK (not a JRE) and the
+# launcher classes, which are built first. The bundled runtime is the JDK used to package; use
+# JDK 25+ so the installed app can launch Minecraft 26.3 (the app itself needs Java 21+, and the
+# classes are compiled for Java 21). Linux / macOS / Debian.
 #
 #   bash package.sh                     # app image + this OS's installers (.deb/.rpm, .dmg/.pkg)
 #   bash package.sh --version 1.2.0     # explicit app version (default: mod_version from gradle.properties)
@@ -42,13 +44,13 @@ else
 fi
 
 if [ -z "$JAVA_BIN" ]; then
-  echo "A JDK 21 (java and javac, for jpackage) was not found. Set JAVA_HOME and try again." >&2
+  echo "A JDK (java and javac, for jpackage) was not found. Set JAVA_HOME and try again." >&2
   exit 1
 fi
 
 JAVAC="$(dirname "$JAVA_BIN")/javac"
 if [ ! -x "$JAVAC" ]; then
-  echo "$JAVA_BIN belongs to a JRE; packaging needs a JDK 21+ (set JAVA_HOME to it)." >&2
+  echo "$JAVA_BIN belongs to a JRE; packaging needs a JDK (set JAVA_HOME to it)." >&2
   exit 1
 fi
 
