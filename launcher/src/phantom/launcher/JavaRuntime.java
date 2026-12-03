@@ -20,7 +20,9 @@ public final class JavaRuntime {
 
     private static final Pattern QUOTED_VERSION = Pattern.compile("\"([^\"]+)\"");
     private static final Pattern VERSION_NUMBER = Pattern.compile("(\\d+)(?:\\.(\\d+))?");
-    private static final int MAX_CANDIDATES = 16;
+    private static final Pattern MODERN_GAME_VERSION = Pattern.compile(
+            "(?<![\\d.])2[6-9]\\.\\d+(?:\\.\\d+)?");
+    private static final int MAX_CANDIDATES = 32;
     private static final int PROBE_SECONDS = 3;
 
     private JavaRuntime() {
@@ -103,6 +105,11 @@ public final class JavaRuntime {
                 }
             }
         }
+        for (Path home : commonJavaHomes()) {
+            if (home != null) {
+                candidates.add(home.resolve("bin").resolve(executableName()).toString());
+            }
+        }
         candidates.add(executableName());
 
         Probe invalidSelection = null;
@@ -163,6 +170,51 @@ public final class JavaRuntime {
         return capGb * 1024;
     }
 
+    /** Extra JDK homes used by common installers, IDEs and Gradle toolchains. */
+    private static List<Path> commonJavaHomes() {
+        List<Path> homes = new ArrayList<>();
+        Path userHome = pathOrNull(System.getProperty("user.home", ""));
+        if (userHome != null) {
+            addJavaHomeChildren(homes, userHome.resolve(".gradle").resolve("jdks"), null);
+            addJavaHomeChildren(homes, userHome.resolve(".jdks"), null);
+            if (LauncherDirectories.isMac()) {
+                addJavaHomeChildren(homes, userHome.resolve("Library/Java/JavaVirtualMachines"),
+                        "Contents/Home");
+            }
+        }
+        if (LauncherDirectories.isMac()) {
+            addJavaHomeChildren(homes, Path.of("/Library/Java/JavaVirtualMachines"), "Contents/Home");
+        } else if (LauncherDirectories.isWindows()) {
+            for (String variable : List.of("ProgramFiles", "ProgramFiles(x86)")) {
+                String value = System.getenv(variable);
+                Path base = value == null || value.isBlank() ? null : pathOrNull(value);
+                if (base == null) {
+                    continue;
+                }
+                addJavaHomeChildren(homes, base.resolve("Java"), null);
+                addJavaHomeChildren(homes, base.resolve("Eclipse Adoptium"), null);
+                addJavaHomeChildren(homes, base.resolve("Microsoft"), null);
+            }
+        } else {
+            addJavaHomeChildren(homes, Path.of("/usr/lib/jvm"), null);
+            addJavaHomeChildren(homes, Path.of("/opt/java"), null);
+        }
+        return homes;
+    }
+
+    private static void addJavaHomeChildren(List<Path> homes, Path parent, String nested) {
+        if (parent == null || !Files.isDirectory(parent)) {
+            return;
+        }
+        try (var children = Files.list(parent)) {
+            for (Path child : children.filter(Files::isDirectory).sorted().toList()) {
+                homes.add(nested == null ? child : child.resolve(nested));
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // Runtime detection is best effort.
+        }
+    }
+
     private static Path pathOrNull(String value) {
         try {
             return Path.of(value);
@@ -175,10 +227,15 @@ public final class JavaRuntime {
         return LauncherDirectories.isWindows() ? "java.exe" : "java";
     }
 
-    /** Minimum Java major version needed by a Minecraft version id such as "1.8.9" or "1.21.1". */
+    /** Minimum Java major version needed by a Minecraft version id such as "1.8.9" or "26.3". */
     public static int minimumMajorForMinecraft(String minecraftVersion) {
         if (minecraftVersion == null) {
             return MINIMUM_MAJOR;
+        }
+        // Minecraft 26.1+ uses the year-based scheme (26.3, 26.4, ...) and requires Java 25.
+        // Loader ids such as "neoforge-26.3.0.119" or "fabric-loader-0.20.1-26.3" contain it too.
+        if (MODERN_GAME_VERSION.matcher(minecraftVersion).find()) {
+            return 25;
         }
         // Loader profile IDs such as "fabric-0.17.2+1.21.1-1.21.1" still contain the game version.
         Matcher gameVersion = Pattern.compile("1\\.(\\d+)(?:\\.(\\d+))?").matcher(minecraftVersion);

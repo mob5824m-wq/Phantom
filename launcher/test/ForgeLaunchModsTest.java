@@ -23,15 +23,15 @@ public class ForgeLaunchModsTest {
                     "net.minecraftforge.bootstrap.ForgeBootstrap", null, null, null);
             var vanilla = new MinecraftInstall.ResolvedVersion("test", "1.21.1", Map.of(),
                     "net.minecraft.client.main.Main", null, null, null);
-            expect(List.of(jar), ForgeLaunchMods.prepare(root, forge, jar.toString(), ignored -> {}));
-            expect(List.of(), ForgeLaunchMods.prepare(root, vanilla, jar.toString(), ignored -> {}));
+            expect(List.of(jar), ForgeLaunchMods.prepare(root, forge, jar.toString(), true, ignored -> {}));
+            expect(List.of(), ForgeLaunchMods.prepare(root, vanilla, jar.toString(), true, ignored -> {}));
             Path mods = root.resolve("mods");
             if (Files.exists(mods)) throw new AssertionError("mods folder was created");
             Files.createDirectory(mods);
             Path existing = Files.copy(jar, mods.resolve("installed.jar"));
-            expect(List.of(), ForgeLaunchMods.prepare(root, forge, jar.toString(), ignored -> {}));
+            expect(List.of(), ForgeLaunchMods.prepare(root, forge, jar.toString(), true, ignored -> {}));
             Files.move(existing, mods.resolve("installed.jar.disabled"));
-            expect(List.of(), ForgeLaunchMods.prepare(root, forge, jar.toString(), ignored -> {}));
+            expect(List.of(), ForgeLaunchMods.prepare(root, forge, jar.toString(), true, ignored -> {}));
         } finally {
             try (var paths = Files.walk(root)) {
                 for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);

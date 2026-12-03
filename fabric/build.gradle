@@ -28,5 +28,5 @@ sourceSets.main.java.srcDir '../src/main/java'
 processResources {
     inputs.property 'version', project.version
     filesMatching('fabric.mod.json') { expand(version: project.version) }
-    from('../src/main/resources') { include 'phantom.mixins.json' }
+    // phantom.mixins.json now has a refmap entry for Fabric compatibility
 }

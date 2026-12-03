@@ -17,7 +17,12 @@ public final class LauncherConfig {
     public static final int MAX_RAM = 32768;
     public static final int WARN_RAM_MB = 8192;
     public static final String DEFAULT_VERSION = "1.21.1";
+    /** Latest Minecraft release using the year-based version scheme (requires Java 25). */
+    public static final String MODERN_VERSION = "26.3";
     public static final String LEGACY_VERSION = "1.8.9";
+    /** Always offered in the Version box; installed profiles are added on top. */
+    public static final List<String> SUPPORTED_VERSIONS =
+            List.of(DEFAULT_VERSION, MODERN_VERSION, LEGACY_VERSION);
     public static final String DEFAULT_JVM_ARGS = "-XX:+UseG1GC";
 
     public String gameDir;
@@ -29,6 +34,7 @@ public final class LauncherConfig {
     public String modLoader = "NONE";
     public String loaderVersion = "";
     public boolean autoInstallLoader = false;
+    public boolean includePhantomHacks = true;
     public String msClientId = AuthService.DEFAULT_CLIENT_ID;
     public String refreshToken = "";
     public String activeProfile = "";
@@ -61,6 +67,7 @@ public final class LauncherConfig {
                 config.modLoader = nonBlank(Json.string(root, "modLoader", "NONE"), "NONE");
                 config.loaderVersion = Json.string(root, "loaderVersion", "");
                 config.autoInstallLoader = Json.bool(root, "autoInstallLoader", false);
+                config.includePhantomHacks = Json.bool(root, "includePhantomHacks", true);
                 config.msClientId = nonBlank(Json.string(root, "msClientId", AuthService.DEFAULT_CLIENT_ID),
                         AuthService.DEFAULT_CLIENT_ID);
                 config.refreshToken = Json.string(root, "refreshToken", "");
@@ -138,6 +145,7 @@ public final class LauncherConfig {
         root.put("modLoader", modLoader == null || modLoader.isBlank() ? "NONE" : modLoader);
         root.put("loaderVersion", loaderVersion == null ? "" : loaderVersion);
         root.put("autoInstallLoader", autoInstallLoader);
+        root.put("includePhantomHacks", includePhantomHacks);
         root.put("msClientId", msClientId == null || msClientId.isBlank()
                 ? AuthService.DEFAULT_CLIENT_ID : msClientId);
         root.put("refreshToken", redactToken ? "<redacted>" : refreshToken == null ? "" : refreshToken);
@@ -196,13 +204,19 @@ public final class LauncherConfig {
         public String modLoader;
         public String loaderVersion;
         public boolean autoInstallLoader;
+        public boolean includePhantomHacks;
 
         public Profile(String name, String version, int ramMb, String jvmArgs, String gameDir) {
-            this(name, version, ramMb, jvmArgs, gameDir, "NONE", "", false);
+            this(name, version, ramMb, jvmArgs, gameDir, "NONE", "", false, true);
         }
 
         public Profile(String name, String version, int ramMb, String jvmArgs, String gameDir,
                        String modLoader, String loaderVersion, boolean autoInstallLoader) {
+            this(name, version, ramMb, jvmArgs, gameDir, modLoader, loaderVersion, autoInstallLoader, true);
+        }
+
+        public Profile(String name, String version, int ramMb, String jvmArgs, String gameDir,
+                       String modLoader, String loaderVersion, boolean autoInstallLoader, boolean includePhantomHacks) {
             this.name = name == null ? "" : name.trim();
             this.version = nonBlank(version, DEFAULT_VERSION);
             this.ramMb = clampRam(ramMb);
@@ -211,6 +225,7 @@ public final class LauncherConfig {
             this.modLoader = nonBlank(modLoader, "NONE");
             this.loaderVersion = loaderVersion == null ? "" : loaderVersion;
             this.autoInstallLoader = autoInstallLoader;
+            this.includePhantomHacks = includePhantomHacks;
         }
 
         Map<String, Object> toJson() {
@@ -223,6 +238,7 @@ public final class LauncherConfig {
             map.put("modLoader", modLoader);
             map.put("loaderVersion", loaderVersion);
             map.put("autoInstallLoader", autoInstallLoader);
+            map.put("includePhantomHacks", includePhantomHacks);
             return map;
         }
 
@@ -235,7 +251,8 @@ public final class LauncherConfig {
                     Json.string(map, "gameDir", LauncherDirectories.defaultGameDir().toString()),
                     Json.string(map, "modLoader", "NONE"),
                     Json.string(map, "loaderVersion", ""),
-                    Json.bool(map, "autoInstallLoader", false));
+                    Json.bool(map, "autoInstallLoader", false),
+                    Json.bool(map, "includePhantomHacks", true));
         }
     }
 }

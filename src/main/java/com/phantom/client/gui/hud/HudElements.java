@@ -13,121 +13,122 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.EntityHitResult;
 import org.lwjgl.glfw.GLFW;
 
-/** Built-in HUD element implementations. */
+/** Built-in HUD element implementations. Compact, low-profile panels. */
 public final class HudElements {
     private HudElements() {}
 
-    private static void panel(GuiGraphics g, HudElement element, int padding) {
-        Render2D.roundRect(g, element.getX() + 3, element.getY() + 3, element.getWidth(), element.getHeight(), 7, 0x77000000);
-        Render2D.roundRect(g, element.getX(), element.getY(), element.getWidth(), element.getHeight(), 7, 0xC012141D);
-        Render2D.roundOutline(g, element.getX(), element.getY(), element.getWidth(), element.getHeight(), 7, 1,
-                Render2D.withAlpha(element.getColor(), 150));
+    /** Flat single-layer panel: subtle offset shadow, 5px radius, thin accent outline. */
+    private static void panel(GuiGraphics g, HudElement element) {
+        Render2D.roundRect(g, element.getX() + 2, element.getY() + 2, element.getWidth(), element.getHeight(), 5, 0x55000000);
+        Render2D.roundRect(g, element.getX(), element.getY(), element.getWidth(), element.getHeight(), 5, 0xB80F121B);
+        Render2D.roundOutline(g, element.getX(), element.getY(), element.getWidth(), element.getHeight(), 5, 1,
+                Render2D.withAlpha(element.getColor(), 110));
     }
 
     public static final class Watermark extends HudElement {
-        public Watermark() { super("Watermark", 8, 8, 148, 40); }
+        public Watermark() { super("Watermark", 8, 8, 116, 28); }
 
         @Override public void render(GuiGraphics g, float partialTick) {
-            panel(g, this, 0);
-            Render2D.roundRect(g, getX() + 7, getY() + 8, 22, 22, 6, getColor());
-            Render2D.text(g, "P", getX() + 14, getY() + 11, tint(0xFFFFFFFF), false);
-            Render2D.text(g, "PHANTOM", getX() + 36, getY() + 8, tint(0xFFF2F3F9), true);
-            Render2D.text(g, "v" + PhantomClient.VERSION + "  |  " + PhantomClient.MODULES.enabledCount() + " active",
-                    getX() + 36, getY() + 22, tint(Render2D.withAlpha(getColor(), 220)), false);
+            panel(g, this);
+            Render2D.roundRect(g, getX() + 5, getY() + 5, 17, 17, 5, getColor());
+            Render2D.text(g, "P", getX() + 11, getY() + 9, tint(0xFFFFFFFF), false);
+            Render2D.text(g, "PHANTOM", getX() + 28, getY() + 5, tint(0xFFF2F3F9), true);
+            Render2D.text(g, "v" + PhantomClient.VERSION + " | " + PhantomClient.MODULES.enabledCount() + " on",
+                    getX() + 28, getY() + 16, tint(Render2D.withAlpha(getColor(), 220)), false);
         }
     }
 
     public static final class Fps extends HudElement {
-        public Fps() { super("FPS", 8, 56, 108, 28); }
+        public Fps() { super("FPS", 8, 42, 72, 20); }
 
         @Override public void render(GuiGraphics g, float partialTick) {
-            panel(g, this, 0);
-            Render2D.text(g, "FPS", getX() + 8, getY() + 7, tint(0xFF8A90A8), false);
+            panel(g, this);
+            Render2D.text(g, "FPS", getX() + 7, getY() + 6, tint(0xFF8A90A8), false);
             int fps = Minecraft.getInstance().getFps();
-            Render2D.text(g, String.valueOf(fps), getX() + getWidth() - 8 - Render2D.textWidth(String.valueOf(fps)),
+            Render2D.text(g, String.valueOf(fps), getX() + getWidth() - 7 - Render2D.textWidth(String.valueOf(fps)),
                     getY() + 6, tint(fps > 90 ? 0xFF7BE08B : fps > 50 ? getColor() : 0xFFFF7B7B), true);
         }
     }
 
     public static final class Ping extends HudElement {
-        public Ping() { super("Ping", 8, 90, 108, 28); }
+        public Ping() { super("Ping", 8, 68, 84, 20); }
 
         @Override public void render(GuiGraphics g, float partialTick) {
-            panel(g, this, 0);
+            panel(g, this);
             LocalPlayer player = Minecraft.getInstance().player;
             int ping = 0;
             if (player != null && player.connection != null && player.connection.getPlayerInfo(player.getUUID()) != null) {
                 ping = player.connection.getPlayerInfo(player.getUUID()).getLatency();
             }
-            Render2D.text(g, "PING", getX() + 8, getY() + 7, tint(0xFF8A90A8), false);
+            Render2D.text(g, "PING", getX() + 7, getY() + 6, tint(0xFF8A90A8), false);
             String value = ping + " ms";
-            Render2D.text(g, value, getX() + getWidth() - 8 - Render2D.textWidth(value), getY() + 6, tint(getColor()), true);
+            Render2D.text(g, value, getX() + getWidth() - 7 - Render2D.textWidth(value), getY() + 6, tint(getColor()), true);
         }
     }
 
     public static final class Cps extends HudElement {
-        public Cps() { super("CPS", 8, 124, 108, 28); }
+        public Cps() { super("CPS", 8, 94, 100, 30); }
 
         @Override public void render(GuiGraphics g, float partialTick) {
-            panel(g, this, 0);
+            panel(g, this);
             HudManager hud = PhantomClient.hud();
             int left = hud == null ? 0 : hud.getLeftCps();
             int right = hud == null ? 0 : hud.getRightCps();
-            Render2D.text(g, "CPS L/R", getX() + 8, getY() + 2, tint(0xFF8A90A8), false);
-            Render2D.text(g, left + "/" + right + " (" + (left + right) + ")", getX() + 8, getY() + 14,
+            Render2D.text(g, "CPS L/R", getX() + 7, getY() + 5, tint(0xFF8A90A8), false);
+            Render2D.text(g, left + "/" + right + " (" + (left + right) + ")", getX() + 7, getY() + 16,
                     tint(getColor()), true);
         }
     }
 
     public static final class Coordinates extends HudElement {
-        public Coordinates() { super("Coordinates", 8, 160, 168, 50); }
+        public Coordinates() { super("Coordinates", 8, 130, 156, 32); }
 
         @Override public void render(GuiGraphics g, float partialTick) {
-            panel(g, this, 0);
+            panel(g, this);
             LocalPlayer player = Minecraft.getInstance().player;
             if (player == null) return;
-            Render2D.text(g, "XYZ", getX() + 8, getY() + 6, tint(0xFF8A90A8), false);
-            Render2D.text(g, String.format("%.2f", player.getX()), getX() + 8, getY() + 19, tint(0xFFF0F1F7), false);
-            Render2D.text(g, String.format("%.2f", player.getY()), getX() + 62, getY() + 19, tint(0xFFF0F1F7), false);
-            Render2D.text(g, String.format("%.2f", player.getZ()), getX() + 116, getY() + 19, tint(0xFFF0F1F7), false);
+            Render2D.text(g, "XYZ", getX() + 7, getY() + 5, tint(0xFF8A90A8), false);
+            Render2D.text(g, String.format("%.2f", player.getX()), getX() + 7, getY() + 17, tint(0xFFF0F1F7), false);
+            Render2D.text(g, String.format("%.2f", player.getY()), getX() + 56, getY() + 17, tint(0xFFF0F1F7), false);
+            Render2D.text(g, String.format("%.2f", player.getZ()), getX() + 104, getY() + 17, tint(0xFFF0F1F7), false);
         }
     }
 
     public static final class Keystrokes extends HudElement {
-        public Keystrokes() { super("Keystrokes", 8, 218, 96, 72); }
+        public Keystrokes() { super("Keystrokes", 8, 168, 82, 57); }
 
         @Override public void render(GuiGraphics g, float partialTick) {
-            panel(g, this, 0);
+            panel(g, this);
             long window = Minecraft.getInstance().getWindow().getWindow();
-            drawKey(g, getX() + 34, getY() + 6, "W", GLFW.glfwGetKey(window, GLFW.GLFW_KEY_W) == GLFW.GLFW_PRESS);
-            drawKey(g, getX() + 6, getY() + 34, "A", GLFW.glfwGetKey(window, GLFW.GLFW_KEY_A) == GLFW.GLFW_PRESS);
-            drawKey(g, getX() + 34, getY() + 34, "S", GLFW.glfwGetKey(window, GLFW.GLFW_KEY_S) == GLFW.GLFW_PRESS);
-            drawKey(g, getX() + 62, getY() + 34, "D", GLFW.glfwGetKey(window, GLFW.GLFW_KEY_D) == GLFW.GLFW_PRESS);
+            drawKey(g, getX() + 30, getY() + 5, "W", GLFW.glfwGetKey(window, GLFW.GLFW_KEY_W) == GLFW.GLFW_PRESS);
+            drawKey(g, getX() + 5, getY() + 30, "A", GLFW.glfwGetKey(window, GLFW.GLFW_KEY_A) == GLFW.GLFW_PRESS);
+            drawKey(g, getX() + 30, getY() + 30, "S", GLFW.glfwGetKey(window, GLFW.GLFW_KEY_S) == GLFW.GLFW_PRESS);
+            drawKey(g, getX() + 55, getY() + 30, "D", GLFW.glfwGetKey(window, GLFW.GLFW_KEY_D) == GLFW.GLFW_PRESS);
         }
 
         private void drawKey(GuiGraphics g, int x, int y, String label, boolean pressed) {
-            Render2D.roundRect(g, x, y, 26, 26, 5, pressed ? getColor() : 0xFF262936);
-            Render2D.centeredText(g, label, x + 13, y + 8, tint(pressed ? 0xFFFFFFFF : 0xFFB1B6CA), false);
+            Render2D.roundRect(g, x, y, 22, 22, 4, pressed ? getColor() : 0xFF262936);
+            Render2D.centeredText(g, label, x + 11, y + 6, tint(pressed ? 0xFFFFFFFF : 0xFFB1B6CA), false);
         }
     }
 
     public static final class Armor extends HudElement {
-        public Armor() { super("Armor", 8, 298, 132, 40); }
+        public Armor() { super("Armor", 8, 231, 118, 36); }
 
         @Override public void render(GuiGraphics g, float partialTick) {
-            panel(g, this, 0);
+            panel(g, this);
             LocalPlayer player = Minecraft.getInstance().player;
             if (player == null) return;
             EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
             for (int i = 0; i < slots.length; i++) {
                 ItemStack stack = player.getItemBySlot(slots[i]);
-                int x = getX() + 6 + i * 31;
-                Render2D.roundRect(g, x, getY() + 5, 27, 28, 5, 0xFF232633);
+                int x = getX() + 6 + i * 27;
+                Render2D.roundRect(g, x, getY() + 4, 24, 24, 4, 0xFF232633);
                 if (!stack.isEmpty()) {
-                    g.renderItem(stack, x + 5, getY() + 7);
+                    g.renderItem(stack, x + 4, getY() + 8);
                     if (stack.isDamageableItem()) {
                         float durability = 1.0F - stack.getDamageValue() / (float) Math.max(1, stack.getMaxDamage());
-                        g.fill(x + 2, getY() + 29, x + 2 + (int) (23 * durability), getY() + 31,
+                        g.fill(x + 2, getY() + 29, x + 2 + (int) (20 * durability), getY() + 31,
                                 durability > 0.4F ? getColor() : 0xFFFF6B6B);
                     }
                 }
@@ -136,48 +137,48 @@ public final class HudElements {
     }
 
     public static final class Potions extends HudElement {
-        public Potions() { super("Potions", 8, 346, 168, 120); }
+        public Potions() { super("Potions", 8, 273, 150, 108); }
 
         @Override public void render(GuiGraphics g, float partialTick) {
             LocalPlayer player = Minecraft.getInstance().player;
             if (player == null || player.getActiveEffects().isEmpty()) return;
-            panel(g, this, 0);
+            panel(g, this);
             int y = getY() + 6;
             for (MobEffectInstance effect : player.getActiveEffects()) {
-                if (y + 16 > getY() + getHeight()) break;
+                if (y + 14 > getY() + getHeight()) break;
                 String label = effect.getEffect().value().getDisplayName().getString()
                         + (effect.getAmplifier() > 0 ? " " + (effect.getAmplifier() + 1) : "");
-                Render2D.text(g, label, getX() + 8, y, tint(effect.getEffect().value().getColor()), false);
+                Render2D.text(g, label, getX() + 7, y, tint(effect.getEffect().value().getColor()), false);
                 String duration = (effect.getDuration() / 20) + "s";
-                Render2D.text(g, duration, getX() + getWidth() - 8 - Render2D.textWidth(duration), y,
+                Render2D.text(g, duration, getX() + getWidth() - 7 - Render2D.textWidth(duration), y,
                         tint(0xFF9BA1B8), false);
-                y += 16;
-            }
-        }
-    }
-
-    public static final class ModuleList extends HudElement {
-        public ModuleList() { super("ModuleList", 0, 8, 180, 200); }
-
-        public ModuleList(int x, int y) { super("ModuleList", x, y, 180, 200); }
-
-        @Override public void render(GuiGraphics g, float partialTick) {
-            java.util.List<Module> modules = PhantomClient.MODULES.getVisibleModules();
-            if (modules.isEmpty()) return;
-            int y = getY();
-            for (int i = 0; i < Math.min(modules.size(), getHeight() / 14); i++) {
-                Module module = modules.get(i);
-                String label = module.getName() + (module.getSettings().isEmpty() ? "" : "*");
-                int x = getX() + getWidth() - Render2D.textWidth(label) - 6;
-                Render2D.roundRect(g, x - 5, y + 1, Render2D.textWidth(label) + 10, 13, 4, 0x9910131B);
-                Render2D.text(g, label, x, y + 2, tint(Render2D.withAlpha(getColor(), 235)), false);
                 y += 14;
             }
         }
     }
 
+    public static final class ModuleList extends HudElement {
+        public ModuleList() { super("ModuleList", 0, 8, 160, 180); }
+
+        public ModuleList(int x, int y) { super("ModuleList", x, y, 160, 180); }
+
+        @Override public void render(GuiGraphics g, float partialTick) {
+            java.util.List<Module> modules = PhantomClient.MODULES.getVisibleModules();
+            if (modules.isEmpty()) return;
+            int y = getY();
+            for (int i = 0; i < Math.min(modules.size(), getHeight() / 12); i++) {
+                Module module = modules.get(i);
+                String label = module.getName() + (module.getSettings().isEmpty() ? "" : "*");
+                int x = getX() + getWidth() - Render2D.textWidth(label) - 5;
+                Render2D.roundRect(g, x - 4, y, Render2D.textWidth(label) + 8, 12, 3, 0x9910131B);
+                Render2D.text(g, label, x, y + 2, tint(Render2D.withAlpha(getColor(), 235)), false);
+                y += 12;
+            }
+        }
+    }
+
     public static final class Target extends HudElement {
-        public Target() { super("Target", 0, 0, 170, 52); }
+        public Target() { super("Target", 0, 0, 150, 44); }
 
         @Override public void render(GuiGraphics g, float partialTick) {
             LocalPlayer player = Minecraft.getInstance().player;
@@ -186,16 +187,16 @@ public final class HudElements {
             if (!(hit instanceof EntityHitResult entityHit) || !(entityHit.getEntity() instanceof LivingEntity living)) return;
             int centerX = Minecraft.getInstance().getWindow().getGuiScaledWidth() / 2;
             setPosition(centerX - getWidth() / 2, Minecraft.getInstance().getWindow().getGuiScaledHeight() / 2 + 32);
-            panel(g, this, 0);
-            Render2D.text(g, living.getName().getString(), getX() + 8, getY() + 6, tint(0xFFF2F3F9), true);
+            panel(g, this);
+            Render2D.text(g, living.getName().getString(), getX() + 7, getY() + 5, tint(0xFFF2F3F9), true);
             float health = living.getHealth();
             float max = living.getMaxHealth();
-            g.fill(getX() + 8, getY() + 22, getX() + getWidth() - 8, getY() + 32, 0xFF2A2D3A);
-            g.fill(getX() + 8, getY() + 22, getX() + 8 + (int) ((getWidth() - 16) * Math.max(0, health / max)), getY() + 32, getColor());
-            Render2D.text(g, Math.round(health) + " / " + Math.round(max), getX() + 8, getY() + 35,
+            g.fill(getX() + 7, getY() + 18, getX() + getWidth() - 7, getY() + 27, 0xFF2A2D3A);
+            g.fill(getX() + 7, getY() + 18, getX() + 7 + (int) ((getWidth() - 14) * Math.max(0, health / max)), getY() + 27, getColor());
+            Render2D.text(g, Math.round(health) + " / " + Math.round(max), getX() + 7, getY() + 31,
                     tint(0xFFAEB4C8), false);
-            Render2D.text(g, String.format("%.1f m", McDistance(player, living)), getX() + getWidth() - 8
-                    - Render2D.textWidth(String.format("%.1f m", McDistance(player, living))), getY() + 35,
+            Render2D.text(g, String.format("%.1f m", McDistance(player, living)), getX() + getWidth() - 7
+                    - Render2D.textWidth(String.format("%.1f m", McDistance(player, living))), getY() + 31,
                     tint(0xFFAEB4C8), false);
         }
 
@@ -208,7 +209,7 @@ public final class HudElements {
         private long start = System.currentTimeMillis();
         private int deaths;
 
-        public Session() { super("Session", 8, 474, 168, 42); }
+        public Session() { super("Session", 8, 387, 148, 30); }
 
         @Override public void tick(float delta) {
             LocalPlayer player = Minecraft.getInstance().player;
@@ -216,13 +217,13 @@ public final class HudElements {
         }
 
         @Override public void render(GuiGraphics g, float partialTick) {
-            panel(g, this, 0);
+            panel(g, this);
             long seconds = (System.currentTimeMillis() - start) / 1000L;
             String time = String.format("%02d:%02d:%02d", seconds / 3600, (seconds / 60) % 60, seconds % 60);
-            Render2D.text(g, "SESSION", getX() + 8, getY() + 6, tint(0xFF8A90A8), false);
-            Render2D.text(g, time, getX() + 8, getY() + 20, tint(getColor()), true);
-            Render2D.text(g, "Deaths: " + deaths, getX() + getWidth() - 8 - Render2D.textWidth("Deaths: " + deaths),
-                    getY() + 20, tint(0xFFAEB4C8), false);
+            Render2D.text(g, "SESSION", getX() + 7, getY() + 5, tint(0xFF8A90A8), false);
+            Render2D.text(g, time, getX() + 7, getY() + 16, tint(getColor()), true);
+            Render2D.text(g, "Deaths: " + deaths, getX() + getWidth() - 7 - Render2D.textWidth("Deaths: " + deaths),
+                    getY() + 16, tint(0xFFAEB4C8), false);
         }
     }
 }

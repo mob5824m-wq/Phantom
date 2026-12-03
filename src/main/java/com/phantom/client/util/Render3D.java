@@ -95,4 +95,28 @@ public final class Render3D {
         return new AABB(box.minX - amount, box.minY - amount, box.minZ - amount,
                 box.maxX + amount, box.maxY + amount, box.maxZ + amount);
     }
+
+    /** Draws a 3D wireframe outline of a block (all 12 edges of the AABB). */
+    public static void drawBlockOutline(GuiGraphics g, AABB box, Vec3 cameraPos, Matrix4f modelView, Matrix4f projection,
+                                      int width, int height, int color, int thickness) {
+        Vec3[] corners = corners(box);
+        Point[] points = new Point[8];
+        for (int i = 0; i < 8; i++) {
+            points[i] = project(corners[i], cameraPos, modelView, projection, width, height);
+        }
+        
+        // Define all 12 edges of a cube (8 corners)
+        int[][] edges = {
+            {0, 1}, {1, 3}, {3, 2}, {2, 0},  // bottom square
+            {4, 5}, {5, 7}, {7, 6}, {6, 4},  // top square
+            {0, 4}, {1, 5}, {2, 6}, {3, 7}   // vertical edges
+        };
+        
+        for (int[] edge : edges) {
+            Point p1 = points[edge[0]];
+            Point p2 = points[edge[1]];
+            if (!p1.visible() || !p2.visible()) continue;
+            drawLine(g, p1.x(), p1.y(), p2.x(), p2.y(), color, thickness);
+        }
+    }
 }

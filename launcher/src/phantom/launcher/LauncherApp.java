@@ -58,11 +58,12 @@ public final class LauncherApp extends JFrame {
             Troubleshooting:
             • Sign in with Microsoft in the Account tab; a browser device-code page is used, never a password form.
             • Choose the same Minecraft directory that contains versions/, assets/ and mods/.
-            • Supported vanilla versions: 1.21.1 and 1.8.9; installed loader profiles appear automatically.
+            • Supported vanilla versions: 1.21.1, 26.3 and 1.8.9; installed loader profiles appear automatically.
             • Enable a mod loader and "Auto-install on launch" to install Fabric, NeoForge or Forge for the selected version.
             • NeoForge does not support 1.8.9; use Fabric or Forge for that version.
             • Allocate 4–8 GB RAM for modded Minecraft and close other heavy applications.
-            • Java is detected from JAVA_HOME/PATH; 1.21.1 needs Java 21+, 1.8.9 needs Java 8+.
+            • Java is detected from JAVA_HOME/PATH and common JDK folders; 26.3 needs Java 25+, 1.21.1 needs Java 21+, 1.8.9 needs Java 8+.
+            • Phantom Client itself targets 1.21.1; 26.3 and 1.8.9 launch without the hacked client.
             • The Mods tab lists jars/zips, including .disabled files, and can toggle them.
             • If a download fails, check the network and press Launch again; verified files are reused.
             • If the game crashes, use Logs -> Copy Diagnostics (the refresh token is redacted).
@@ -73,6 +74,7 @@ public final class LauncherApp extends JFrame {
     private final ConsolePanel console = new ConsolePanel();
     private final ErrorLogPanel errorLog;
     private final ModsPanel modsPanel;
+    private final ModrinthBrowser modrinthBrowser;
     private final Launcher launcher = new Launcher();
 
     private volatile AuthResult session;
@@ -100,6 +102,9 @@ public final class LauncherApp extends JFrame {
     private JTextField clientIdField;
     private JSlider ramSlider;
     private JCheckBox autoInstallBox;
+    private JCheckBox launchHacksBox;
+    private JCheckBox includePhantomHacksBox;
+    private boolean updatingHacksToggle;
     private JLabel ramLabel;
     private JLabel javaStatusLabel;
     private JLabel statusLabel;
@@ -112,6 +117,8 @@ public final class LauncherApp extends JFrame {
     private JLabel versionPreflight;
     private JLabel forgePreflight;
     private JLabel loaderPreflight;
+    private JLabel loaderCompatPreflight;
+    private JLabel hacksPreflight;
     private JLabel accountPreflight;
     private JLabel stageAuth;
     private JLabel stageFiles;
@@ -187,6 +194,7 @@ public final class LauncherApp extends JFrame {
         loaderInstaller = new ModLoaderInstaller(config.gameDirPath(), console::appendSystem);
         errorLog = new ErrorLogPanel(config.gameDirPath());
         modsPanel = new ModsPanel(config.gameDirPath());
+        modrinthBrowser = new ModrinthBrowser(config.gameDirPath().resolve("instances"));
         errorLog.setDiagnosticsSupplier(() -> new ErrorLogPanel.DiagnosticsContext(
                 config.diagnosticsJson(),
                 javaProbe.display(),
@@ -265,6 +273,7 @@ public final class LauncherApp extends JFrame {
         sectionViews.put("Account", buildAccountTab());
         sectionViews.put("Client", buildClientTab());
         sectionViews.put("Mods", modsPanel);
+        sectionViews.put("Browse Mods", modrinthBrowser);
         sectionViews.put("Profiles", buildProfilesTab());
         sectionViews.put("Diagnostics", buildDiagnosticsTab());
         body.add(contentPanel, BorderLayout.CENTER);
@@ -282,7 +291,7 @@ public final class LauncherApp extends JFrame {
 
         JPanel nav = new JPanel(new GridBagLayout());
         nav.setOpaque(false);
-        String[] sections = {"Launch", "Account", "Client", "Mods", "Profiles", "Diagnostics"};
+        String[] sections = {"Launch", "Account", "Client", "Mods", "Browse Mods", "Profiles", "Diagnostics"};
         for (int i = 0; i < sections.length; i++) {
             String section = sections[i];
             UiTheme.NavButton button = UiTheme.navButton(section);
@@ -298,7 +307,7 @@ public final class LauncherApp extends JFrame {
         }
         sidebar.add(nav, BorderLayout.NORTH);
 
-        JLabel footer = UiTheme.mutedLabel("<html><div width='150'>Phantom Client<br>1.21.1 + 1.8.9<br>Fabric / Forge / NeoForge</div></html>");
+        JLabel footer = UiTheme.mutedLabel("<html><div width='150'>Phantom Client<br>1.21.1 + 26.3 + 1.8.9<br>Fabric / Forge / NeoForge</div></html>");
         footer.setBorder(BorderFactory.createEmptyBorder(10, 14, 4, 4));
         sidebar.add(footer, BorderLayout.SOUTH);
         return sidebar;
@@ -347,6 +356,7 @@ public final class LauncherApp extends JFrame {
             case "Account" -> buildAccountTab();
             case "Client" -> buildClientTab();
             case "Mods" -> modsPanel;
+            case "Browse Mods" -> modrinthBrowser;
             case "Profiles" -> buildProfilesTab();
             case "Diagnostics" -> buildDiagnosticsTab();
             default -> buildLaunchTab();
@@ -451,6 +461,15 @@ public final class LauncherApp extends JFrame {
             updatePreflight();
         });
 
+        launchHacksBox = new JCheckBox("Enable Phantom hacks (cheats)", config.includePhantomHacks);
+        launchHacksBox.setOpaque(false);
+        launchHacksBox.setForeground(UiTheme.TEXT);
+        launchHacksBox.setToolTipText("ON: launch with the Phantom client mod. "
+                + "OFF: launch the same version/loader without cheats.");
+        launchHacksBox.addActionListener(e -> {
+            if (!updatingHacksToggle) setPhantomHacksEnabled(launchHacksBox.isSelected());
+        });
+
         javaStatusLabel = UiTheme.mutedLabel("Checking Java runtime…");
         JButton findJavaButton = UiTheme.secondaryButton("Find Java…");
         findJavaButton.addActionListener(e -> chooseJava());
@@ -465,6 +484,7 @@ public final class LauncherApp extends JFrame {
         addRow(settingsGrid, 5, "Mod loader", loaderCombo);
         addRow(settingsGrid, 6, "Loader version (blank = latest)", loaderVersionField);
         addRow(settingsGrid, 7, "Install", autoInstallBox);
+        addRow(settingsGrid, 8, "Phantom hacks", launchHacksBox);
         configuration.add(settingsGrid, BorderLayout.CENTER);
         top.add(configuration);
 
@@ -477,13 +497,18 @@ public final class LauncherApp extends JFrame {
         versionPreflight = UiTheme.chip("Checking version…", UiTheme.MUTED);
         forgePreflight = UiTheme.chip("Checking loader…", UiTheme.MUTED);
         loaderPreflight = UiTheme.chip("Auto-install off", UiTheme.MUTED);
+        loaderCompatPreflight = UiTheme.chip("", UiTheme.MUTED);
+        loaderCompatPreflight.setVisible(false);
         accountPreflight = UiTheme.chip("Checking account…", UiTheme.MUTED);
         addRow(checks, 0, "Directory", dirPreflight);
         addRow(checks, 1, "Runtime", javaPreflight);
         addRow(checks, 2, "Version", versionPreflight);
         addRow(checks, 3, "Detected loader", forgePreflight);
         addRow(checks, 4, "Loader install", loaderPreflight);
-        addRow(checks, 5, "Account", accountPreflight);
+        addRow(checks, 5, "Version + loader", loaderCompatPreflight);
+        addRow(checks, 6, "Account", accountPreflight);
+        hacksPreflight = UiTheme.chip("Phantom hacks ON", UiTheme.SUCCESS);
+        addRow(checks, 7, "Phantom hacks", hacksPreflight);
 
         JPanel checklist = new JPanel();
         checklist.setOpaque(false);
@@ -496,7 +521,7 @@ public final class LauncherApp extends JFrame {
         checklist.add(stageFiles);
         checklist.add(stageNatives);
         checklist.add(stageStart);
-        addRow(checks, 6, "Steps", checklist);
+        addRow(checks, 8, "Steps", checklist);
         readiness.add(checks, BorderLayout.CENTER);
         top.add(readiness);
         tab.add(top, BorderLayout.NORTH);
@@ -684,6 +709,15 @@ public final class LauncherApp extends JFrame {
         addRow(grid, 0, "Status", modStatusLabel);
         addRow(grid, 1, "Remote version", remoteVersionLabel);
         addRow(grid, 2, "Built jar", withButton(modJarField, browseJar));
+        includePhantomHacksBox = new JCheckBox("Enable Phantom hacks (cheats)", config.includePhantomHacks);
+        includePhantomHacksBox.setOpaque(false);
+        includePhantomHacksBox.setForeground(UiTheme.TEXT);
+        includePhantomHacksBox.setToolTipText("The same master switch as the Launch tab. "
+                + "OFF launches without the Phantom client mod.");
+        includePhantomHacksBox.addActionListener(e -> {
+            if (!updatingHacksToggle) setPhantomHacksEnabled(includePhantomHacksBox.isSelected());
+        });
+        addRow(grid, 3, "", includePhantomHacksBox);
         JPanel buttons = new JPanel();
         buttons.setOpaque(false);
         buttons.setLayout(new BoxLayout(buttons, BoxLayout.X_AXIS));
@@ -955,6 +989,46 @@ public final class LauncherApp extends JFrame {
         }
         UiTheme.updateChip(loaderPreflight, loaderInstallText, loaderInstallColor);
 
+        // Warn when the selected loader does not support the selected version.
+        String minecraftVersionForLoader = selected == null ? config.selectedVersion : selected.id;
+        ModLoaderInstaller.Type compatLoaderType = ModLoaderInstaller.Type.parse(config.modLoader);
+        boolean compatOk = true;
+        String compatMessage = "";
+        if (compatLoaderType != ModLoaderInstaller.Type.NONE && minecraftVersionForLoader != null) {
+            try {
+                List<String> compat = loaderInstaller.installedVersions(compatLoaderType, minecraftVersionForLoader);
+                if (compat.isEmpty()) {
+                    // No installed profile — try the available-versions query to trigger the
+                    // "does not support" exception for clearly incompatible pairs (e.g. 1.8.9 + NeoForge).
+                    loaderInstaller.availableVersions(compatLoaderType, minecraftVersionForLoader);
+                }
+            } catch (IOException e) {
+                compatOk = false;
+                compatMessage = e.getMessage();
+            }
+        }
+        if (!compatOk) {
+            loaderCompatPreflight.setVisible(true);
+            UiTheme.updateChip(loaderCompatPreflight,
+                    compatMessage.isEmpty() ? "Incompatible version + loader" : compatMessage,
+                    UiTheme.DANGER_HOVER);
+        } else {
+            loaderCompatPreflight.setVisible(false);
+        }
+
+        if (hacksPreflight != null) {
+            String phantomMinecraft = selected == null ? config.selectedVersion : minecraftVersionOf(selected.id);
+            if (!config.includePhantomHacks) {
+                UiTheme.updateChip(hacksPreflight, "Phantom hacks OFF • vanilla launch", UiTheme.MUTED);
+            } else if (phantomMinecraft != null && !PhantomMods.supports(phantomMinecraft)) {
+                UiTheme.updateChip(hacksPreflight,
+                        "Phantom hacks unavailable on " + phantomMinecraft + " • launches without it",
+                        new Color(0xFFD166));
+            } else {
+                UiTheme.updateChip(hacksPreflight, "Phantom hacks ON", UiTheme.SUCCESS);
+            }
+        }
+
         boolean signedIn = session != null && !session.isExpired();
         boolean hasToken = config.refreshToken != null && !config.refreshToken.isBlank();
         if (signedIn) {
@@ -1084,6 +1158,7 @@ public final class LauncherApp extends JFrame {
         activeFamily = instance.family();
         modManager = new ModManager(instance.dir());
         modsPanel.setGameDir(instance.dir());
+        modrinthBrowser.setInstance(instance.dir().getFileName().toString());
         errorLog.setGameDir(instance.dir());
         refreshModState();
     }
@@ -1212,6 +1287,29 @@ public final class LauncherApp extends JFrame {
         authService.setClientId(config.msClientId);
         config.save();
         updatePreflight();
+    }
+
+    /**
+     * The launcher-wide "hacked client on/off" switch. It is mirrored on the Launch and Client tabs
+     * and, at launch time, parks or restores any Phantom jar already sitting in the instance's
+     * {@code mods/} folder so the switch also works after <strong>Install / Update</strong>.
+     */
+    private void setPhantomHacksEnabled(boolean enabled) {
+        config.includePhantomHacks = enabled;
+        updatingHacksToggle = true;
+        try {
+            if (launchHacksBox != null) launchHacksBox.setSelected(enabled);
+            if (includePhantomHacksBox != null) includePhantomHacksBox.setSelected(enabled);
+        } finally {
+            updatingHacksToggle = false;
+        }
+        config.save();
+        updatePreflight();
+        setStatus(enabled ? "Phantom hacks enabled" : "Phantom hacks disabled — launching without cheats",
+                enabled ? UiTheme.SUCCESS : UiTheme.MUTED);
+        console.appendSystem(enabled
+                ? "Phantom hacks ON: the Phantom client mod will be loaded at launch."
+                : "Phantom hacks OFF: launching without the Phantom client mod.");
     }
 
     private void persistUi() {
@@ -1386,6 +1484,7 @@ public final class LauncherApp extends JFrame {
         String requestedLoaderVersion = config.loaderVersion;
         String configuredModJar = config.modJarPath;
         boolean autoInstallLoader = config.autoInstallLoader;
+        boolean includeHacks = config.includePhantomHacks;
         AtomicReference<String> launchVersion = new AtomicReference<>(config.selectedVersion);
         AtomicReference<AuthResult> refreshed = new AtomicReference<>();
 
@@ -1442,11 +1541,25 @@ public final class LauncherApp extends JFrame {
                     Files.createDirectories(instanceDir);
                     publish(new LaunchProgress(34, "Instance", instanceDir.getFileName().toString()));
                     console.appendSystem("Sandbox instance: " + instanceDir);
+                    console.appendSystem("Instance mods folder: " + instanceDir.resolve("mods"));
+                    // The master switch must also cover a jar copied into mods/ by Install / Update.
+                    // Parking (.phantom-off) is reversible; re-enabling restores only those jars.
+                    // Phantom only has a 1.21.1 build, so other versions always launch without it.
+                    boolean phantomSupported = PhantomMods.supports(resolved.minecraftVersion);
+                    boolean injectHacks = includeHacks && phantomSupported;
+                    PhantomMods.setEnabled(instanceDir, injectHacks, console::appendSystem);
+                    if (!includeHacks) {
+                        console.appendSystem("Phantom hacks are OFF: launching without the Phantom client mod.");
+                    } else if (!phantomSupported) {
+                        console.appendSystem("Phantom Client supports Minecraft "
+                                + PhantomMods.SUPPORTED_MINECRAFT + " only; launching "
+                                + resolved.minecraftVersion + " without it.");
+                    }
                     List<String> modArguments = FabricLaunchMods.prepare(instanceDir, resolved,
-                            configuredModJar, extraJvm, progress, cancelled, console::appendSystem);
+                            configuredModJar, extraJvm, progress, cancelled, injectHacks, console::appendSystem);
                     List<Path> launchMods = ForgeLaunchMods.prepare(instanceDir, resolved,
-                            configuredModJar, console::appendSystem);
-                    NeoForgeLaunchMods.prepare(instanceDir, resolved, configuredModJar, console::appendSystem);
+                            configuredModJar, injectHacks, console::appendSystem);
+                    NeoForgeLaunchMods.prepare(instanceDir, resolved, configuredModJar, injectHacks, console::appendSystem);
                     MinecraftInstall.Preparation preparation = install.prepare(
                             resolved, usable, launchRam, extraJvm, progress, cancelled, launchJava, modArguments,
                             launchMods, instanceDir);
@@ -1859,7 +1972,7 @@ public final class LauncherApp extends JFrame {
         saveSettings();
         config.upsertProfile(new LauncherConfig.Profile(name, config.selectedVersion,
                 config.ramMb, config.jvmArgs, config.gameDir, config.modLoader,
-                config.loaderVersion, config.autoInstallLoader));
+                config.loaderVersion, config.autoInstallLoader, config.includePhantomHacks));
         config.save();
         refreshProfiles();
         setStatus("Profile saved: " + name.trim(), UiTheme.SUCCESS);
@@ -1881,8 +1994,10 @@ public final class LauncherApp extends JFrame {
                 ? "NONE" : profile.modLoader;
         config.loaderVersion = profile.loaderVersion == null ? "" : profile.loaderVersion;
         config.autoInstallLoader = profile.autoInstallLoader;
+        config.includePhantomHacks = profile.includePhantomHacks;
         config.activeProfile = profile.name;
         config.save();
+        setPhantomHacksEnabled(profile.includePhantomHacks);
         gameDirField.setText(config.gameDir);
         jvmField.setText(config.jvmArgs);
         ramSlider.setValue(LauncherConfig.clampRam(config.ramMb));

@@ -1,21 +1,26 @@
 # Phantom Client Launcher
 
-A standalone, dependency-free Java 21 Swing launcher for Minecraft 1.21.1 with NeoForge and the
-Phantom Client mod. It is separate from the NeoForge mod source; it injects a built mod jar into
-the active sandbox at launch. It runs on Windows, macOS, Linux and Debian; the installers bundle
-a Java 21 runtime and the Phantom mod jars, so nothing else needs to be installed.
+A standalone, dependency-free Java 21 Swing launcher (a Java 25 runtime is recommended to launch
+**Minecraft 26.3**) for Minecraft **1.21.1**, **26.3** and **1.8.9** with Fabric, NeoForge and
+Forge. It is separate from the mod source; on 1.21.1 it **auto-injects** the built Phantom Client
+jar into the active sandbox at launch. It runs on Windows, macOS, Linux and Debian; the installers
+bundle a Java 25 runtime and the Phantom mod jars, so nothing else needs to be installed.
+
+Phantom Client itself targets **1.21.1**; on 26.3 and 1.8.9 the launcher runs vanilla or other
+mods **without** injecting Phantom.
 
 Every Minecraft version and mod loader runs in its own **sandbox instance**, and Phantom is
-**auto-injected** for NeoForge, Fabric and Forge — no manual **Install / Update** needed. See
-[Sandboxed instances](#sandboxed-instances) and [Auto-injection](#auto-injection).
+**auto-injected** on 1.21.1 for NeoForge, Fabric and Forge — no manual **Install / Update**
+needed. See [Sandboxed instances](#sandboxed-instances) and [Auto-injection](#auto-injection).
 
 ## Install
 
 Download the installer for your system from the repository's **Releases** page (every release lists
 the files built for Windows, macOS and Linux) and run it. The installed launcher is self-contained:
-it bundles a Java 21 runtime (no separate Java install is needed, for the launcher or for the game)
-and the built Phantom mod jars for NeoForge, Fabric and Forge, so auto-injection works out of the
-box.
+it bundles a Java 25 runtime (no separate Java install is needed; the bundled runtime runs both
+the launcher and the game — Minecraft 1.21.1 needs Java 21+, 26.3 needs Java 25+)
+and the built Phantom mod jars for NeoForge, Fabric and Forge, so auto-injection on 1.21.1 works
+out of the box.
 
 | System | File | Result |
 | --- | --- | --- |
@@ -97,7 +102,7 @@ missing, so starting the launcher never forces a full Gradle build.
 ### Building the installers
 
 `package.sh` / `package.bat` build the [installers](#install) and the portable version from the
-launcher classes with `jpackage` (so a JDK 21+ is needed, not a JRE). Output goes to `launcher/dist/`
+launcher classes with `jpackage` (so a JDK is needed, not a JRE; use JDK 25+ to bundle a runtime that can launch Minecraft 26.3). Output goes to `launcher/dist/`
 (ignored by git) and is listed at the end:
 
 * the **portable folder**, always built: the self-contained app image (`Phantom/`, `Phantom.app` or
@@ -147,8 +152,9 @@ Pillow).
 3. Open **Account** and sign in with Microsoft (see below).
 4. Allocate RAM (default 4 GB) and optionally edit extra JVM arguments. The slider is capped at
    1 GB…min(16 GB, physical RAM − 1 GB), and values above 8 GB show a warning before launch.
-5. Check the **Java runtime** row: Java 21+ is detected from a configured path, `JAVA_HOME`, then
-   `PATH`. Use **Find Java…** to select a different executable.
+5. Check the **Java runtime** row: a compatible Java is detected from a configured path, `JAVA_HOME`,
+   `PATH`, then common JDK folders. Use **Find Java…** to select a different executable. The minimum
+   depends on the version: **26.3 needs Java 25+**, **1.21.1 needs Java 21+**, **1.8.9 needs Java 8+**.
 6. Press **Launch Minecraft**. The preparation progress bar covers version JSON, client jar,
    libraries, natives and assets. Verified files are reused on later launches. The chosen Java
    executable is used for the game process; a missing/too-old runtime produces a launch warning.
@@ -250,6 +256,11 @@ If the file is missing or malformed, safe defaults are used.
 
 The **Client** tab (all paths are relative to the active [sandbox instance](#sandboxed-instances)):
 
+* **Enable Phantom hacks (cheats)** is the master switch. The same switch is on the Launch tab; both
+  stay in sync and persist in `launcher.json` as `includePhantomHacks`. When it is off, the launcher
+  skips Phantom auto-injection and parks any Phantom jar already in the instance's `mods/` as
+  `*.jar.phantom-off` (no loader scans that suffix). Switching it back on restores exactly the jars
+  the switch parked, so jars you disabled yourself with a `.disabled` suffix stay disabled.
 * Scans the instance's `mods/` for `phantom-*.jar`, shows installed / not installed / update available.
 * Checks `https://raw.githubusercontent.com/phantom-client/phantom/main/version.json` for the
   latest version. Offline failures are non-fatal; the installed state is still shown.
@@ -286,12 +297,14 @@ launch:
 
 The Launch tab runs `java -version` (3-second timeout) against, in order, the configured
 `javaPath`, `JAVA_HOME/bin/java`, the JVM the launcher itself is running on (for an installed app
-that is its bundled Java 21 runtime, so no separate Java is needed; from a checkout it is the JDK
-running `run.sh`), entries on `PATH`, and a bare `java`. The quoted version is
-parsed (including legacy `1.x` names); Java 21+ is required. The status label shows the detected
-version and executable path, in green when valid and red otherwise. **Find Java…** verifies a
-chosen executable and stores it as `javaPath`; the selected executable is placed at the front of
-the game command line.
+that is its bundled Java 25 runtime, so no separate Java is needed; from a checkout it is the JDK
+running `run.sh`), entries on `PATH`, common JDK folders (`~/.gradle/jdks`, `~/.jdks`,
+`/usr/lib/jvm`, `C:\Program Files\...`, …), and a bare `java`. The quoted version is parsed
+(including legacy `1.x` names). The minimum major depends on the Minecraft version: **26.3 needs
+Java 25+**, **1.21.1 needs Java 21+**, **1.8.9 needs Java 8+**. The status label shows the
+detected version and executable path, in green when valid and red otherwise. **Find Java…**
+verifies a chosen executable and stores it as `javaPath`; the selected executable is placed at
+the front of the game command line.
 
 RAM is clamped to at least 1 GB and at most `min(16 GB, physical RAM − 1 GB)` (16 GB when total
 memory cannot be determined). Allocating more than 8 GB marks the slider label with a warning and
@@ -318,8 +331,9 @@ The Launch tab always shows hints. Common fixes:
 * Point the launcher at the directory containing `versions/`, `assets/` and `mods/`.
 * Select a NeoForge version if Phantom Client does not appear in-game.
 * Check the Mods tab for a `.disabled` suffix or an outdated Phantom Client version.
-* If Java is red on the Launch tab, set `javaPath` with **Find Java…** to a Java 21+ `java`
-  (the installed launcher normally runs the game on its own bundled runtime).
+* If Java is red on the Launch tab, set `javaPath` with **Find Java…** to a compatible `java`
+  (Java 25+ for Minecraft 26.3, Java 21+ for 1.21.1, Java 8+ for 1.8.9; the installed launcher
+  normally runs the game on its own bundled runtime).
 * The installed launcher says a Phantom jar is missing: it only bundles the jars that existed when
   it was packaged. Set **Built jar** to a built jar, or install a release that bundles it.
 * Allocate 4–8 GB for modded Minecraft, and close other memory-heavy applications.
@@ -339,7 +353,8 @@ When run from the checkout the launcher finds the jar in `build/libs/`; the inst
 uses the copy bundled next to its own (see [Install](#install)); otherwise point **Built jar** at
 it. An existing enabled or disabled Phantom jar in the instance is respected (never duplicated or
 re-enabled). To update an injected jar, use **Install / Update** or delete it from the Mods tab and
-relaunch.
+relaunch. Turning **Enable Phantom hacks (cheats)** off parks any enabled Phantom jar as
+`*.jar.phantom-off` before launch and restores it when the switch is turned back on.
 
 ### Load Phantom automatically on Fabric 1.21.1
 

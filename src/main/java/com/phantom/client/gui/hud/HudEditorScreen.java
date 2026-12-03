@@ -44,7 +44,7 @@ public final class HudEditorScreen extends Screen {
         Render2D.roundRect(g, width / 2 - 210, 12, 420, 34, 9, 0xE8171924);
         Render2D.roundOutline(g, width / 2 - 210, 12, 420, 34, 9, 1, theme);
         Render2D.centeredText(g, "PHANTOM HUD EDITOR", width / 2, 17, 0xFFF0F1F7, true);
-        Render2D.centeredText(g, "Drag  |  Shift+click multi  |  arrows nudge  |  G grid  |  H hide  |  O opacity  |  [ ] scale  |  R reset  |  Esc",
+        Render2D.centeredText(g, "Drag  |  Shift+click multi  |  arrows nudge  |  G grid  |  H hide  |  O opacity  |  R reset  |  Esc",
                 width / 2, 31, 0xFF969CB2, false);
         if (selected != null) {
             String label = selectedElements.size() > 1
@@ -52,7 +52,6 @@ public final class HudEditorScreen extends Screen {
                     : selected.getName();
             String info = label + "  x:" + selected.getX() + " y:" + selected.getY()
                     + "  " + selected.getWidth() + "x" + selected.getHeight()
-                    + "  scale:" + String.format("%.2f", selected.getScale())
                     + "  alpha:" + Math.round(selected.getAlpha() * 100) + "%"
                     + (snapToGrid ? "  [GRID]" : "");
             Render2D.roundRect(g, width / 2 - 200, height - 42, 400, 26, 7, 0xD8171924);
@@ -170,8 +169,6 @@ public final class HudEditorScreen extends Screen {
             case GLFW.GLFW_KEY_DOWN -> applyToSelected(element -> nudge(element, 0, 1));
             case GLFW.GLFW_KEY_H -> applyToSelected(element -> element.setEnabled(!element.isEnabled()));
             case GLFW.GLFW_KEY_O -> applyToSelected(element -> element.setAlpha(nextAlpha(element.getAlpha())));
-            case GLFW.GLFW_KEY_LEFT_BRACKET -> applyToSelected(element -> element.setScale(element.getScale() - 0.05F));
-            case GLFW.GLFW_KEY_RIGHT_BRACKET -> applyToSelected(element -> element.setScale(element.getScale() + 0.05F));
             default -> { return super.keyPressed(keyCode, scanCode, modifiers); }
         }
         return true;

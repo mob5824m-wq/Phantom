@@ -16,6 +16,9 @@ import java.util.List;
 public final class HudManager {
     public static volatile boolean EDITING = false;
 
+    /** Bumped when default element sizes change; older layouts keep positions but adopt new sizes. */
+    private static final int LAYOUT_VERSION = 2;
+
     private final List<HudElement> elements = new ArrayList<>();
     private final Deque<Long> leftClicks = new ArrayDeque<>();
     private final Deque<Long> rightClicks = new ArrayDeque<>();
@@ -69,10 +72,7 @@ public final class HudManager {
         float partial = deltaTracker == null ? 0.0F : deltaTracker.getGameTimeDeltaPartialTick(true);
         for (HudElement element : elements) {
             if (!element.isEnabled()) continue;
-            g.pose().pushPose();
-            g.pose().translate(0, 0, 0);
             element.render(g, partial);
-            g.pose().popPose();
         }
     }
 
@@ -112,6 +112,7 @@ public final class HudManager {
     }
 
     public void saveLayout(JsonObject json) {
+        json.addProperty("layoutVersion", LAYOUT_VERSION);
         for (HudElement element : elements) {
             JsonObject entry = new JsonObject();
             element.save(entry);
@@ -121,9 +122,19 @@ public final class HudManager {
 
     public void loadLayout(JsonObject json) {
         if (json == null) return;
+        int version = json.has("layoutVersion") && json.get("layoutVersion").isJsonPrimitive()
+                ? json.get("layoutVersion").getAsInt() : 1;
         for (HudElement element : elements) {
             JsonElement entry = json.get(element.getName());
-            if (entry != null && entry.isJsonObject()) element.load(entry.getAsJsonObject());
+            if (entry != null && entry.isJsonObject()) {
+                JsonObject obj = entry.getAsJsonObject();
+                if (version < LAYOUT_VERSION) {
+                    // Pre-compact layout: keep the saved position/colour but adopt the new default size.
+                    obj.remove("width");
+                    obj.remove("height");
+                }
+                element.load(obj);
+            }
         }
     }
 }
