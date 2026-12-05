@@ -19,10 +19,14 @@ public final class HudElements {
 
     /** Flat single-layer panel: subtle offset shadow, 5px radius, thin accent outline. */
     private static void panel(GuiGraphics g, HudElement element) {
-        Render2D.roundRect(g, element.getX() + 2, element.getY() + 2, element.getWidth(), element.getHeight(), 5, 0x55000000);
-        Render2D.roundRect(g, element.getX(), element.getY(), element.getWidth(), element.getHeight(), 5, 0xB80F121B);
-        Render2D.roundOutline(g, element.getX(), element.getY(), element.getWidth(), element.getHeight(), 5, 1,
-                Render2D.withAlpha(element.getColor(), 110));
+        panel(g, element.getX(), element.getY(), element.getWidth(), element.getHeight(), element.getColor());
+    }
+
+    /** Panel drawn at explicit coordinates; for elements that follow gameplay state. */
+    private static void panel(GuiGraphics g, int x, int y, int width, int height, int color) {
+        Render2D.roundRect(g, x + 2, y + 2, width, height, 5, 0x55000000);
+        Render2D.roundRect(g, x, y, width, height, 5, 0xB80F121B);
+        Render2D.roundOutline(g, x, y, width, height, 5, 1, Render2D.withAlpha(color, 110));
     }
 
     public static final class Watermark extends HudElement {
@@ -56,10 +60,9 @@ public final class HudElements {
         @Override public void render(GuiGraphics g, float partialTick) {
             panel(g, this);
             LocalPlayer player = Minecraft.getInstance().player;
-            int ping = 0;
-            if (player != null && player.connection != null && player.connection.getPlayerInfo(player.getUUID()) != null) {
-                ping = player.connection.getPlayerInfo(player.getUUID()).getLatency();
-            }
+            var info = player != null && player.connection != null
+                    ? player.connection.getPlayerInfo(player.getUUID()) : null;
+            int ping = info != null ? info.getLatency() : 0;
             Render2D.text(g, "PING", getX() + 7, getY() + 6, tint(0xFF8A90A8), false);
             String value = ping + " ms";
             Render2D.text(g, value, getX() + getWidth() - 7 - Render2D.textWidth(value), getY() + 6, tint(getColor()), true);
@@ -185,18 +188,20 @@ public final class HudElements {
             if (player == null || Minecraft.getInstance().level == null) return;
             var hit = player.pick(5.0, partialTick, false);
             if (!(hit instanceof EntityHitResult entityHit) || !(entityHit.getEntity() instanceof LivingEntity living)) return;
-            int centerX = Minecraft.getInstance().getWindow().getGuiScaledWidth() / 2;
-            setPosition(centerX - getWidth() / 2, Minecraft.getInstance().getWindow().getGuiScaledHeight() / 2 + 32);
-            panel(g, this);
-            Render2D.text(g, living.getName().getString(), getX() + 7, getY() + 5, tint(0xFFF2F3F9), true);
+            // Follow the crosshair transiently: the saved x/y layout must not be
+            // overwritten by the follow position (that used to corrupt the layout).
+            int px = Minecraft.getInstance().getWindow().getGuiScaledWidth() / 2 - getWidth() / 2;
+            int py = Minecraft.getInstance().getWindow().getGuiScaledHeight() / 2 + 32;
+            panel(g, px, py, getWidth(), getHeight(), getColor());
+            Render2D.text(g, living.getName().getString(), px + 7, py + 5, tint(0xFFF2F3F9), true);
             float health = living.getHealth();
             float max = living.getMaxHealth();
-            g.fill(getX() + 7, getY() + 18, getX() + getWidth() - 7, getY() + 27, 0xFF2A2D3A);
-            g.fill(getX() + 7, getY() + 18, getX() + 7 + (int) ((getWidth() - 14) * Math.max(0, health / max)), getY() + 27, getColor());
-            Render2D.text(g, Math.round(health) + " / " + Math.round(max), getX() + 7, getY() + 31,
+            g.fill(px + 7, py + 18, px + getWidth() - 7, py + 27, 0xFF2A2D3A);
+            g.fill(px + 7, py + 18, px + 7 + (int) ((getWidth() - 14) * Math.max(0, health / max)), py + 27, getColor());
+            Render2D.text(g, Math.round(health) + " / " + Math.round(max), px + 7, py + 31,
                     tint(0xFFAEB4C8), false);
-            Render2D.text(g, String.format("%.1f m", McDistance(player, living)), getX() + getWidth() - 7
-                    - Render2D.textWidth(String.format("%.1f m", McDistance(player, living))), getY() + 31,
+            String distance = String.format("%.1f m", McDistance(player, living));
+            Render2D.text(g, distance, px + getWidth() - 7 - Render2D.textWidth(distance), py + 31,
                     tint(0xFFAEB4C8), false);
         }
 
@@ -208,12 +213,17 @@ public final class HudElements {
     public static final class Session extends HudElement {
         private long start = System.currentTimeMillis();
         private int deaths;
+        private boolean wasDead;
 
         public Session() { super("Session", 8, 387, 148, 30); }
 
         @Override public void tick(float delta) {
             LocalPlayer player = Minecraft.getInstance().player;
-            if (player != null && player.isDeadOrDying()) deaths++;
+            boolean dead = player != null && player.isDeadOrDying();
+            // Count the death once, on the falling edge into the dead state; ticking
+            // used to increment ~20 times per second while the death screen was up.
+            if (dead && !wasDead) deaths++;
+            wasDead = dead;
         }
 
         @Override public void render(GuiGraphics g, float partialTick) {

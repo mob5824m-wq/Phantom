@@ -37,7 +37,8 @@ public final class InventoryCleaner extends Module {
             if (protectHotbar.getValue() && slot == player.getInventory().selected) continue;
             ItemStack stack = player.getInventory().getItem(slot);
             if (stack.isEmpty() || keep(stack, player)) continue;
-            Mc.clickSlot(0, Mc.containerSlot(slot), 0, ClickType.THROW);
+            // Button 1 drops the whole stack; button 0 would trickle one item per cycle.
+            Mc.clickSlot(0, Mc.containerSlot(slot), 1, ClickType.THROW);
             break;
         }
     }

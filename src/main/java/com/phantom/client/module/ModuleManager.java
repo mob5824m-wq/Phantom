@@ -174,7 +174,8 @@ public final class ModuleManager {
     }
 
     public void onKey(int key) {
-        if (key < 0) return;
+        // GLFW_KEY_UNKNOWN is -1 and 0 is never a real key; both mean "no bind".
+        if (key <= 0) return;
         for (Module module : modules.values()) {
             if (module.getKeybind() == key) module.toggle();
         }

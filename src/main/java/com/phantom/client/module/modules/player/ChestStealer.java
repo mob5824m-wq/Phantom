@@ -33,6 +33,8 @@ public final class ChestStealer extends Module {
         AbstractContainerMenu menu = screen.getMenu();
         for (Slot slot : menu.slots) {
             if (slot.container == Mc.player().getInventory()) continue;
+            // Never quick-move output slots (crafting results would be craft-bombed).
+            if (slot instanceof net.minecraft.world.inventory.ResultSlot) continue;
             ItemStack stack = slot.getItem();
             if (stack.isEmpty() || ignored(stack)) continue;
             Mc.clickSlot(menu.containerId, slot.index, 0, ClickType.QUICK_MOVE);

@@ -81,13 +81,12 @@ public abstract class HudElement {
 
     public void load(JsonObject json) {
         if (json == null) return;
-        x = getInt(json, "x", x);
-        y = getInt(json, "y", y);
-        width = getInt(json, "width", width);
-        height = getInt(json, "height", height);
+        setPosition(getInt(json, "x", x), getInt(json, "y", y));
+        setSize(getInt(json, "width", width), getInt(json, "height", height));
         color = getInt(json, "color", color);
-        scale = (float) getDouble(json, "scale", scale);
-        alpha = (float) getDouble(json, "alpha", alpha);
+        // Route through the setters so corrupted profiles cannot bypass the clamps.
+        setScale((float) getDouble(json, "scale", scale));
+        setAlpha((float) getDouble(json, "alpha", alpha));
         enabled = getBool(json, "enabled", enabled);
     }
 

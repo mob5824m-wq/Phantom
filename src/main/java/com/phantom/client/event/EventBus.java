@@ -15,15 +15,12 @@ public final class EventBus {
     private final Map<Class<?>, List<Handler>> handlers = new HashMap<>();
 
     /** Registers a listener and returns a handle that can be used to remove it. */
-    public synchronized <T> Subscription subscribe(Class<T> type, Consumer<T> listener, int priority) {
-        Handler handler = new Handler(type, listener, priority);
-        handlers.computeIfAbsent(type, key -> new ArrayList<>()).add(handler);
-        handlers.get(type).sort(Comparator.comparingInt((Handler h) -> h.priority).reversed());
-        return new Subscription(type, handler);
+    public <T> Subscription subscribe(Class<T> type, Consumer<T> listener, int priority) {
+        return subscribeRaw(type, listener, priority);
     }
 
     public <T> Subscription subscribe(Class<T> type, Consumer<T> listener) {
-        return subscribe(type, listener, 0);
+        return subscribeRaw(type, listener, 0);
     }
 
     /** Non-generic variant used when subscriptions are stored as raw handles. */

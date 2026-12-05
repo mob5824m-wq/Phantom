@@ -95,7 +95,7 @@ public final class PhantomClient {
 
         public void onClientTickPost() {
             EVENTS.post(new TickEvent(TickEvent.Phase.POST));
-            if (Minecraft.getInstance().level == null && config != null) config.saveSoon();
+            if (config != null) config.flushSoon();
         }
 
         public void onRenderGui(GuiGraphics graphics, DeltaTracker tracker) {
@@ -131,12 +131,16 @@ public final class PhantomClient {
             // The HUD editor owns the keyboard while open (same rule as the ClickGUI).
             if (hud != null && HudManager.EDITING) return;
             if (clickGui != null && clickGui.handleExternalKey(key)) return;
+            // A screen (chat, inventory, ...) owns the keyboard: module keybinds must not
+            // fire while the player is typing, and raw input events stay gameplay-only.
+            if (mc.screen != null) return;
             EVENTS.post(new KeyInputEvent(key, action));
             MODULES.onKey(key);
         }
 
         public void onMouse(int button, int action) {
-            if (action == GLFW.GLFW_PRESS && hud != null) hud.registerClick(button);
+            // Only gameplay clicks count towards CPS; clicks inside GUIs do not.
+            if (action == GLFW.GLFW_PRESS && hud != null && Minecraft.getInstance().screen == null) hud.registerClick(button);
         }
 
         public void onLogout() {

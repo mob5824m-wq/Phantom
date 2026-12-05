@@ -105,10 +105,11 @@ public final class Render3D {
             points[i] = project(corners[i], cameraPos, modelView, projection, width, height);
         }
         
-        // Define all 12 edges of a cube (8 corners)
+        // Define all 12 edges of a cube (8 corners): the two squares are the
+        // minZ and maxZ faces of the box, plus four connecting edges.
         int[][] edges = {
-            {0, 1}, {1, 3}, {3, 2}, {2, 0},  // bottom square
-            {4, 5}, {5, 7}, {7, 6}, {6, 4},  // top square
+            {0, 1}, {1, 3}, {3, 2}, {2, 0},  // minZ square
+            {4, 5}, {5, 7}, {7, 6}, {6, 4},  // maxZ square
             {0, 4}, {1, 5}, {2, 6}, {3, 7}   // vertical edges
         };
         

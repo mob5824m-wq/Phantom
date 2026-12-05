@@ -34,16 +34,39 @@ public final class InventoryMove extends Module {
         input.shiftKeyDown = down(sneak.getValue());
     }
 
+    /** Last input packet values, so the packet is only sent when something changes. */
+    private float lastForward = Float.NaN;
+    private float lastStrafe = Float.NaN;
+    private boolean lastJump;
+    private boolean lastSneak;
+
     @Override
     public void onTick() {
-        if (!containerOpen() || !Mc.inGame()) return;
-        Mc.send(new ServerboundPlayerInputPacket(axis(forward.getValue(), back.getValue()),
-                axis(left.getValue(), right.getValue()), down(jump.getValue()), down(sneak.getValue())));
+        if (!containerOpen() || !Mc.inGame()) {
+            lastForward = Float.NaN; // reset so the first packet after reopening is sent
+            return;
+        }
+        float forwardImpulse = axis(forward.getValue(), back.getValue());
+        float leftImpulse = axis(left.getValue(), right.getValue());
+        boolean jumping = down(jump.getValue());
+        boolean sneaking = down(sneak.getValue());
+        // Vanilla only broadcasts this packet on change; spamming it every tick is noise.
+        if (forwardImpulse == lastForward && leftImpulse == lastStrafe
+                && jumping == lastJump && sneaking == lastSneak) return;
+        Mc.send(new ServerboundPlayerInputPacket(forwardImpulse, leftImpulse, jumping, sneaking));
+        lastForward = forwardImpulse;
+        lastStrafe = leftImpulse;
+        lastJump = jumping;
+        lastSneak = sneaking;
     }
 
     @Override
     protected void onDisable() {
         Mc.send(new ServerboundPlayerInputPacket(0.0F, 0.0F, false, false));
+        lastForward = Float.NaN;
+        lastStrafe = Float.NaN;
+        lastJump = false;
+        lastSneak = false;
     }
 
     private static boolean containerOpen() {

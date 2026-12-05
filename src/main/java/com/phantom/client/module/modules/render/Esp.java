@@ -9,14 +9,13 @@ import com.phantom.client.event.events.Render2DEvent;
 import com.phantom.client.event.events.Render3DEvent;
 import com.phantom.client.util.Mc;
 import com.phantom.client.util.Render3D;
+import com.phantom.client.util.RenderContext;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4f;
 
 /**
  * Shared entity-ESP base. It projects bounding boxes onto the HUD and exposes
@@ -35,10 +34,7 @@ public class Esp extends Module {
     protected final ColorSetting mobColor = color("Mob Color", 0xFFFF6B6B, "Mob box colour");
     protected final ColorSetting itemColor = color("Item Color", 0xFFFFE266, "Item box colour");
 
-    private Vec3 cameraPos = Vec3.ZERO;
-    private Matrix4f modelView = new Matrix4f();
-    private Matrix4f projection = new Matrix4f();
-    private boolean hasMatrices;
+    private final RenderContext renderContext = new RenderContext();
 
     public Esp() {
         this("ESP", "Draws visible boxes around nearby entities");
@@ -75,24 +71,19 @@ public class Esp extends Module {
     }
 
     @Override
-    protected void onEnable() { hasMatrices = false; }
+    protected void onEnable() { renderContext.invalidate(); }
 
     @Override
-    protected void onDisable() { hasMatrices = false; }
+    protected void onDisable() { renderContext.invalidate(); }
 
     @Override
     public void onRender3D(Render3DEvent event, float partialTick) {
-        if (event == null || event.camera() == null || event.modelView() == null || event.projection() == null) return;
-        Vec3 pos = event.camera().getPosition();
-        this.cameraPos = new Vec3(pos.x, pos.y, pos.z);
-        this.modelView = new Matrix4f(event.modelView());
-        this.projection = new Matrix4f(event.projection());
-        this.hasMatrices = true;
+        renderContext.update(event);
     }
 
     @Override
     public void onRender2D(Render2DEvent event) {
-        if (!hasMatrices || event == null) return;
+        if (!renderContext.valid() || event == null) return;
         ClientLevel level = Mc.level();
         if (level == null || Mc.player() == null) return;
         int width = event.graphics().guiWidth();
@@ -100,7 +91,8 @@ public class Esp extends Module {
         double maxSq = range.getValue() * range.getValue();
         for (Entity entity : level.entitiesForRendering()) {
             if (!accept(entity) || entity.distanceToSqr(Mc.player()) > maxSq) continue;
-            Render3D.drawBox(event.graphics(), entity.getBoundingBox(), cameraPos, modelView, projection,
+            Render3D.drawBox(event.graphics(), entity.getBoundingBox(), renderContext.cameraPos(),
+                    renderContext.modelView(), renderContext.projection(),
                     width, height, colorFor(entity), cornerMarks.getValue(), thickness.getValue().intValue());
         }
     }

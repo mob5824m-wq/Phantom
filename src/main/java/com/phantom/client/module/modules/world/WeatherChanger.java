@@ -34,8 +34,10 @@ public final class WeatherChanger extends Module {
 
     @Override
     protected void onDisable() {
-        ClientLevel level = savedLevel != null ? savedLevel : Mc.level();
-        if (level != null && hasSaved) {
+        ClientLevel level = Mc.level();
+        // Only restore on the same level the weather was saved from; after a world
+        // change the old ClientLevel is unloaded and writes into it are lost.
+        if (level != null && level == savedLevel && hasSaved) {
             level.setRainLevel(savedRainLevel);
             level.setThunderLevel(savedThunderLevel);
             level.getLevelData().setRaining(savedRain);

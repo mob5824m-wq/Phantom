@@ -1467,7 +1467,8 @@ public final class ClickGuiScreen extends Screen {
 
     @Override
     public void onClose() {
-        saveState(new JsonObject());
+        // Panel position and overlay state are persisted by config.save() →
+        // buildProfileJson(); a throwaway saveState() here does nothing.
         if (PhantomClient.config() != null) PhantomClient.config().save();
         super.onClose();
     }

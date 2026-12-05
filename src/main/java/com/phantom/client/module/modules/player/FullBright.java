@@ -18,6 +18,8 @@ public final class FullBright extends Module {
 
     private double originalGamma;
     private boolean gammaStored;
+    /** True only when Phantom added the night-vision effect itself. */
+    private boolean nightVisionOurs;
 
     public FullBright() {
         super("FullBright", "Brightens the world in dark areas.", Category.PLAYER);
@@ -41,6 +43,7 @@ public final class FullBright extends Module {
             LocalPlayer player = Mc.player();
             if (!player.hasEffect(MobEffects.NIGHT_VISION)) {
                 player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 20 * 60 * 60, 0, true, false));
+                nightVisionOurs = true;
             }
             return;
         }
@@ -55,6 +58,11 @@ public final class FullBright extends Module {
         }
         if (!Mc.inGame()) return;
         LocalPlayer player = Mc.player();
-        if (player.hasEffect(MobEffects.NIGHT_VISION)) player.removeEffect(MobEffects.NIGHT_VISION);
+        // Only remove the effect if Phantom granted it; beacon/conduit night vision
+        // must survive toggling the module.
+        if (nightVisionOurs && player.hasEffect(MobEffects.NIGHT_VISION)) {
+            player.removeEffect(MobEffects.NIGHT_VISION);
+        }
+        nightVisionOurs = false;
     }
 }
