@@ -47,10 +47,12 @@ final class NeoForgeLaunchMods {
         Path jar = (configuredJar != null && !configuredJar.isBlank())
                 ? Path.of(configuredJar) : null;
         if (!isPhantom(jar)) {
-            jar = findBuild();
+            jar = findBuild(version.minecraftVersion);
         }
         if (jar == null) {
-            log.accept("NeoForge Phantom jar not found. Build it with gradlew build or set the Built jar path.");
+            log.accept("No NeoForge Phantom jar for Minecraft " + version.minecraftVersion
+                    + ". Build it with gradlew -Pmc=" + version.minecraftVersion
+                    + " jar or set the Built jar path.");
             return List.of();
         }
 
@@ -115,14 +117,14 @@ final class NeoForgeLaunchMods {
         }
     }
 
-    private static Path findBuild() throws IOException {
+    private static Path findBuild(String minecraft) throws IOException {
         for (Path dir : AppHome.withBundled("build/libs", "../build/libs")) {
             if (!Files.isDirectory(dir)) {
                 continue;
             }
             try (var files = Files.list(dir)) {
                 Path jar = files.filter(path -> path.getFileName().toString().toLowerCase(Locale.ROOT)
-                                .matches("phantom-.*\\.jar"))
+                                .matches("phantom-neoforge-" + java.util.regex.Pattern.quote(minecraft) + "-.*\\.jar"))
                         .sorted(Comparator.comparing(Path::getFileName).reversed())
                         .filter(NeoForgeLaunchMods::isPhantom)
                         .findFirst()

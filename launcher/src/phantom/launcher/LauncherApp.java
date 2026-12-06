@@ -70,7 +70,8 @@ public final class LauncherApp extends JFrame {
             • Allocate 4–8 GB RAM for modded Minecraft and close other heavy applications.
             • Java is detected from JAVA_HOME/PATH and common JDK folders; 26.x needs Java 25+, 1.20.5+ needs 21+,
             1.18+ needs 17+, 1.17 needs 16+, older versions need 8+. An exact matching runtime is preferred when installed.
-            • Phantom Client itself targets 1.21.1; other versions launch without the hacked client.
+            • Phantom Client is built for these releases: 1.21–1.21.11 and 26.1–26.3 (injection needs the
+            matching mod jar; other versions launch without the hacked client).
             • The Mods tab lists jars/zips, including .disabled files, and can toggle them.
             • If a download fails, check the network and press Launch again; verified files are reused.
             • If the game crashes, use Logs -> Copy Diagnostics (the refresh token is redacted).
@@ -1811,16 +1812,17 @@ public final class LauncherApp extends JFrame {
                     console.appendSystem("Instance mods folder: " + instanceDir.resolve("mods"));
                     // The master switch must also cover a jar copied into mods/ by Install / Update.
                     // Parking (.phantom-off) is reversible; re-enabling restores only those jars.
-                    // Phantom only has a 1.21.1 build, so other versions always launch without it.
+                    // Phantom only has builds for specific versions; others launch without it.
                     boolean phantomSupported = PhantomMods.supports(resolved.minecraftVersion);
                     boolean injectHacks = includeHacks && phantomSupported;
                     PhantomMods.setEnabled(instanceDir, injectHacks, console::appendSystem);
                     if (!includeHacks) {
                         console.appendSystem("Phantom hacks are OFF: launching without the Phantom client mod.");
                     } else if (!phantomSupported) {
-                        console.appendSystem("Phantom Client supports Minecraft "
-                                + PhantomMods.SUPPORTED_MINECRAFT + " only; launching "
-                                + resolved.minecraftVersion + " without it.");
+                        console.appendSystem("Phantom Client has no build for Minecraft "
+                                + resolved.minecraftVersion + " (supported: "
+                                + String.join(", ", PhantomMods.supportedVersions())
+                                + "); launching without it.");
                     }
                     List<String> modArguments = FabricLaunchMods.prepare(instanceDir, resolved,
                             configuredModJar, extraJvm, progress, cancelled, injectHacks, console::appendSystem);

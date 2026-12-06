@@ -1,17 +1,24 @@
 package com.phantom.client.util;
 
 import com.phantom.client.event.events.PacketEvent;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
+import net.minecraft.client.player.Input;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
+import net.minecraft.network.protocol.game.ServerboundPlayerInputPacket;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -27,6 +34,102 @@ public final class Mc {
     public static MultiPlayerGameMode gameMode() { return mc().gameMode; }
 
     public static boolean inGame() { return mc().level != null && mc().player != null && mc().gameMode != null; }
+
+    // ── Version-stable accessors ────────────────────────────────────────────────
+    // These wrap the client APIs that changed shape between Minecraft releases so modules stay
+    // identical across versions; the per-era implementations live in this class only.
+
+    /** A mutable view over the current player's movement input, or null when absent. */
+    public static PlayerInput input() {
+        LocalPlayer player = player();
+        return player == null ? null : inputOf(player);
+    }
+
+    /** A mutable view over {@code player}'s movement input, or null when absent. */
+    public static PlayerInput inputOf(LocalPlayer player) {
+        if (player == null || player.input == null) return null;
+        Input raw = player.input;
+        return new PlayerInput() {
+            @Override public boolean jumping() { return raw.jumping; }
+            @Override public void setJumping(boolean value) { raw.jumping = value; }
+            @Override public boolean shiftKeyDown() { return raw.shiftKeyDown; }
+            @Override public void setShiftKeyDown(boolean value) { raw.shiftKeyDown = value; }
+            @Override public float forwardImpulse() { return raw.forwardImpulse; }
+            @Override public void setForwardImpulse(float value) { raw.forwardImpulse = value; }
+            @Override public float leftImpulse() { return raw.leftImpulse; }
+            @Override public void setLeftImpulse(float value) { raw.leftImpulse = value; }
+            @Override public boolean hasForwardImpulse() { return raw.hasForwardImpulse(); }
+        };
+    }
+
+    /** Rebuilds a position move packet, preserving everything but the forced ground state. */
+    public static Packet<?> movePos(ServerboundMovePlayerPacket.Pos original, double x, double y, double z,
+                                    boolean onGround) {
+        return new ServerboundMovePlayerPacket.Pos(x, y, z, onGround);
+    }
+
+    /** Rebuilds a position+rotation move packet, preserving everything but the ground state. */
+    public static Packet<?> movePosRot(ServerboundMovePlayerPacket.PosRot original, double x, double y, double z,
+                                       float yaw, float pitch, boolean onGround) {
+        return new ServerboundMovePlayerPacket.PosRot(x, y, z, yaw, pitch, onGround);
+    }
+
+    /** A ground-state-only move packet (no position, no rotation). */
+    public static Packet<?> moveStatus(boolean onGround) {
+        return new ServerboundMovePlayerPacket.StatusOnly(onGround);
+    }
+
+    /** A rotation-only move packet. */
+    public static Packet<?> moveRot(float yaw, float pitch, boolean onGround) {
+        return new ServerboundMovePlayerPacket.Rot(yaw, pitch, onGround);
+    }
+
+    /**
+     * A player-input packet: strafe (positive = left), forward impulse, jump and sneak flags.
+     * Later Minecraft versions replaced the float arguments with an input record; this keeps the
+     * float shape for callers.
+     */
+    public static Packet<?> playerInput(float strafe, float forward, boolean jump, boolean sneak) {
+        return new ServerboundPlayerInputPacket(strafe, forward, jump, sneak);
+    }
+
+    /** The lowest buildable Y of {@code level} ({@code getMinBuildHeight} in 1.21.1). */
+    public static int minBuildHeight() {
+        ClientLevel level = level();
+        return level == null ? 0 : level.getMinBuildHeight();
+    }
+
+    /** One above the highest buildable Y of {@code level} ({@code getMaxBuildHeight} in 1.21.1). */
+    public static int maxBuildHeight() {
+        ClientLevel level = level();
+        return level == null ? 0 : level.getMaxBuildHeight();
+    }
+
+    /** The client's frame/partial-tick tracker ({@code getTimer} in 1.21.1). */
+    public static DeltaTracker deltaTracker() {
+        return mc().getTimer();
+    }
+
+    /** Creates a lightweight marker entity for camera/visual work, or null when unsupported. */
+    public static Entity createMarker() {
+        ClientLevel level = level();
+        return level == null ? null : EntityType.MARKER.create(level);
+    }
+
+    /**
+     * The armor points of an armor stack: 1.21.2+ moved the value from {@code ArmorItem.getDefense()}
+     * to the item's attribute modifiers, which both eras expose through {@code forEachModifier}.
+     */
+    public static double armorDefense(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return 0.0;
+        double[] total = {0.0};
+        stack.forEachModifier(EquipmentSlotGroup.ANY, (attribute, modifier) -> {
+            if (attribute.is(Attributes.ARMOR) && modifier.operation() == AttributeModifier.Operation.ADD_VALUE) {
+                total[0] += modifier.amount();
+            }
+        });
+        return total[0];
+    }
 
     public static void send(Packet<?> packet) {
         if (packet != null && mc().getConnection() != null) mc().getConnection().send(packet);
@@ -79,7 +182,7 @@ public final class Mc {
         if (player == null) return;
         player.setYRot(wrap(yaw));
         player.setXRot(Math.max(-90.0F, Math.min(90.0F, pitch)));
-        send(new ServerboundMovePlayerPacket.Rot(player.getYRot(), player.getXRot(), player.onGround()));
+        send(moveRot(player.getYRot(), player.getXRot(), player.onGround()));
     }
 
     /** Rotates towards a target by at most {@code maxDegrees}, for smooth aim. */
@@ -100,7 +203,7 @@ public final class Mc {
     }
 
     public static void sendGroundState(boolean onGround) {
-        send(new ServerboundMovePlayerPacket.StatusOnly(onGround));
+        send(moveStatus(onGround));
     }
 
     /** Inventory slot index (0-35) of the first matching item, or -1. */

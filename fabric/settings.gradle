@@ -3,5 +3,12 @@ pluginManagement {
         maven { url = 'https://maven.fabricmc.net/' }
         gradlePluginPortal()
     }
+    // The loom version depends on the target Minecraft version: -Pmc selects it (default 1.21.1).
+    // MC 1.21.x builds with the historical loom line; the 26.x line needs a recent loom.
+    def mc = providers.gradleProperty('mc').getOrElse('1.21.1').toString()
+    def loomVersion = mc.startsWith('1.21') ? '1.10.5' : '1.19.7'
+    plugins {
+        id 'fabric-loom' version loomVersion
+    }
 }
 rootProject.name = 'phantom-fabric'

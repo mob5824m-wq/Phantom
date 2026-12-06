@@ -4,8 +4,14 @@ pluginManagement {
         gradlePluginPortal()
         maven { url = 'https://maven.neoforged.net/releases' }
     }
+    // The NeoGradle version depends on the target Minecraft version: -Pmc selects it
+    // (default 1.21.1, matching the historical 7.0.170 line).
+    def mc = providers.gradleProperty('mc').getOrElse('1.21.1').toString()
+    def neoGradleVersion = mc.startsWith('26.') ? '7.1.39' : '7.0.170'
+    plugins {
+        id 'net.neoforged.gradle.userdev' version neoGradleVersion
+    }
 }
-
 plugins {
     id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
 }

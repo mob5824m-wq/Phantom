@@ -2,19 +2,52 @@ plugins {
     id 'java-library'
     id 'eclipse'
     id 'idea'
-    id 'net.neoforged.gradle.userdev' version '7.0.170'
+    // Version comes from settings.gradle pluginManagement, which reads -Pmc.
+    id 'net.neoforged.gradle.userdev'
+}
+
+// Per-Minecraft-version support: -Pmc=<version> builds the NeoForge mod against another MC line.
+// The default (no -Pmc) stays 1.21.1 exactly as before, so CI, tests and dev workflows are unchanged.
+//
+//   ./gradlew build                    # 1.21.1 + tests (the default)
+//   ./gradlew -Pmc=26.3 jar            # NeoForge mod jar for Minecraft 26.3
+def MC_TABLE = [
+        '1.21'   : [neo: '21.0.167',   range: '[1.21,1.21.1)',       java: 21],
+        '1.21.1' : [neo: '21.1.176',   range: '[1.21.1,1.22)',       java: 21],
+        '1.21.3' : [neo: '21.3.100',   range: '[1.21.3,1.21.4)',     java: 21],
+        '1.21.4' : [neo: '21.4.161',   range: '[1.21.4,1.21.5)',     java: 21],
+        '1.21.5' : [neo: '21.5.101',   range: '[1.21.5,1.21.6)',     java: 21],
+        '1.21.8' : [neo: '21.8.57',    range: '[1.21.8,1.21.9)',     java: 21],
+        '1.21.10': [neo: '21.10.64',   range: '[1.21.10,1.21.11)',   java: 21],
+        '1.21.11': [neo: '21.11.48',   range: '[1.21.11,26)',        java: 21],
+        '26.1'   : [neo: '26.1.2.130', range: '[26.1,26.2)',         java: 25],
+        '26.2'   : [neo: '26.2.0.95',  range: '[26.2,26.3)',         java: 25],
+        '26.3'   : [neo: '26.3.0.119', range: '[26.3,26.4)',         java: 25],
+]
+def mcVersion = (findProperty('mc') ?: '1.21.1').toString()
+def mcTool = MC_TABLE[mcVersion]
+if (mcTool == null) {
+    throw new GradleException("Unknown -Pmc=${mcVersion}. Supported: ${MC_TABLE.keySet().sort().join(', ')}")
+}
+if (mcVersion != '1.21.1') {
+    // -Pmc overrides the gradle.properties defaults for this build (neoforge.mods.toml expansion
+    // and the neoforge dependency below read these project properties).
+    ext.minecraft_version = mcVersion
+    ext.minecraft_version_range = mcTool.range
+    ext.neo_version = mcTool.neo
 }
 
 version = mod_version
 group = mod_group_id
 
 base {
-    archivesName = mod_id
+    // The MC version in the file name lets the launcher pick the jar matching the launch version.
+    archivesName = "phantom-neoforge-${mcVersion}"
 }
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
+        languageVersion = JavaLanguageVersion.of(mcTool.java as int)
     }
     withSourcesJar()
 }

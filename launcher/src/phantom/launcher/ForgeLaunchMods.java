@@ -33,21 +33,22 @@ final class ForgeLaunchMods {
         }
 
         Path jar = configuredJar == null || configuredJar.isBlank() ? null : Path.of(configuredJar);
-        if (!isPhantom(jar)) jar = findBuild();
+        if (!isPhantom(jar)) jar = findBuild(version.minecraftVersion);
         if (jar == null) {
-            log.accept("Forge Phantom jar not found. Build it with forge/gradlew -p forge build or set the Built jar path.");
+            log.accept("No Forge Phantom jar for Minecraft " + version.minecraftVersion
+                    + ". Build it with forge/gradlew -p forge build or set the Built jar path.");
             return List.of();
         }
         log.accept("Adding to Forge launch: " + jar.getFileName());
         return List.of(jar.toAbsolutePath().normalize());
     }
 
-    private static Path findBuild() throws IOException {
+    private static Path findBuild(String minecraft) throws IOException {
         for (Path dir : AppHome.withBundled("forge/build/libs", "../forge/build/libs")) {
             if (!Files.isDirectory(dir)) continue;
             try (var files = Files.list(dir)) {
                 Path jar = files.filter(path -> path.getFileName().toString().matches(
-                                "phantom-forge-" + java.util.regex.Pattern.quote(PhantomMods.SUPPORTED_MINECRAFT) + "-.*\\.jar"))
+                                "phantom-forge-" + java.util.regex.Pattern.quote(minecraft) + "-.*\\.jar"))
                         .sorted(Comparator.reverseOrder()).filter(ForgeLaunchMods::isPhantom).findFirst().orElse(null);
                 if (jar != null) return jar;
             }

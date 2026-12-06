@@ -21,8 +21,14 @@ import java.util.zip.ZipFile;
  * disabled with the Mods tab's own {@code .disabled} suffix is left alone.
  */
 final class PhantomMods {
-    /** The Minecraft version the bundled Phantom jars target. */
-    static final String SUPPORTED_MINECRAFT = "1.21.1";
+    /**
+     * The Minecraft versions Phantom Client is built for (must match the build matrix in
+     * {@code .github/workflows/build.yml} and the tables in the mod build scripts), newest first.
+     */
+    private static final List<String> SUPPORTED = List.of(
+            "26.3", "26.2", "26.1",
+            "1.21.11", "1.21.10", "1.21.9", "1.21.8", "1.21.6", "1.21.5", "1.21.4",
+            "1.21.3", "1.21.2", "1.21.1", "1.21");
 
     private static final Pattern PARKED = Pattern.compile("(?i)\\.phantom-off(?:-\\d+)?$");
 
@@ -30,7 +36,12 @@ final class PhantomMods {
 
     /** True when Phantom Client has a build for this Minecraft version. */
     static boolean supports(String minecraftVersion) {
-        return SUPPORTED_MINECRAFT.equals(minecraftVersion);
+        return minecraftVersion != null && SUPPORTED.contains(minecraftVersion);
+    }
+
+    /** The supported Minecraft versions, for user-facing messages. */
+    static List<String> supportedVersions() {
+        return SUPPORTED;
     }
 
     /**
