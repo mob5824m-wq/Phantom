@@ -39,17 +39,17 @@ public final class AutoArmor extends Module {
         for (int k = 0; k < SLOTS.length; k++) {
             EquipmentSlot slot = SLOTS[k];
             ItemStack equipped = player.getInventory().armor.get(3 - k);
-            double equippedDurability = durabilityPercent(equipped);
-            if (!equipped.isEmpty() && equippedDurability >= threshold.getValue()) continue;
+            if (!equipped.isEmpty() && durabilityPercent(equipped) >= threshold.getValue()) continue;
 
             int bestSlot = -1;
-            double bestDurability = equippedDurability;
+            double bestScore = equipped.isEmpty() ? -1.0 : protectionScore(equipped);
             for (int i = 9; i < 36; i++) {
                 ItemStack candidate = player.getInventory().getItem(i);
                 if (candidate.isEmpty() || player.getEquipmentSlotForItem(candidate) != slot) continue;
-                double candidateDurability = durabilityPercent(candidate);
-                if (candidateDurability <= bestDurability || candidateDurability < threshold.getValue()) continue;
-                bestDurability = candidateDurability;
+                if (durabilityPercent(candidate) < threshold.getValue()) continue;
+                double candidateScore = protectionScore(candidate);
+                if (candidateScore <= bestScore) continue;
+                bestScore = candidateScore;
                 bestSlot = i;
             }
             if (bestSlot < 0) continue;
@@ -61,6 +61,15 @@ public final class AutoArmor extends Module {
             Mc.clickSlot(containerId, bestContainerSlot, 0, ClickType.PICKUP);
             return;
         }
+    }
+
+    /**
+     * Prefers protection points over raw durability: a slightly worn diamond piece
+     * beats a pristine leather one. Ties are broken by durability percentage.
+     */
+    private static double protectionScore(ItemStack stack) {
+        int defense = stack.getItem() instanceof net.minecraft.world.item.ArmorItem armor ? armor.getDefense() : 0;
+        return defense * 100.0 + durabilityPercent(stack);
     }
 
     private static double durabilityPercent(ItemStack stack) {

@@ -7,14 +7,11 @@ import com.phantom.client.module.settings.ColorSetting;
 import com.phantom.client.module.settings.NumberSetting;
 import com.phantom.client.util.Mc;
 import com.phantom.client.util.Render2D;
+import com.phantom.client.util.Targeting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
-
-import java.util.Optional;
 
 /** Draws information about the KillAura target, or the crosshair target. */
 public final class TargetHud extends Module {
@@ -72,27 +69,8 @@ public final class TargetHud extends Module {
         return entity != null && entity.isAlive() && Mc.player() != null && entity != Mc.player();
     }
 
-    /** Entity.pick(...) clips blocks only in 1.21.1, so use a ray/AABB check. */
+    /** Entity.pick(...) clips blocks only in 1.21.1, so Targeting does the ray/AABB check. */
     private static Entity crosshairTarget() {
-        LocalPlayer player = Mc.player();
-        if (player == null || Mc.level() == null) return null;
-        double reach = 5.0;
-        Vec3 eye = player.getEyePosition(1.0F);
-        Vec3 end = eye.add(player.getViewVector(1.0F).scale(reach));
-        AABB area = new AABB(eye.x - reach, eye.y - reach, eye.z - reach,
-                eye.x + reach, eye.y + reach, eye.z + reach);
-        Entity best = null;
-        double bestDistance = reach;
-        for (Entity entity : Mc.level().getEntities(player, area, e ->
-                e instanceof LivingEntity living && living.isAlive() && !living.isDeadOrDying())) {
-            Optional<Vec3> hit = entity.getBoundingBox().clip(eye, end);
-            if (hit.isEmpty()) continue;
-            double distance = eye.distanceTo(hit.get());
-            if (distance < bestDistance && player.hasLineOfSight(entity)) {
-                bestDistance = distance;
-                best = entity;
-            }
-        }
-        return best;
+        return Targeting.crosshairTarget(Mc.player(), 5.0, false, Targeting::isLivingTarget);
     }
 }

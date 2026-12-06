@@ -10,6 +10,7 @@ import com.phantom.client.module.settings.NumberSetting;
 import com.phantom.client.util.Mc;
 import com.phantom.client.util.Render2D;
 import com.phantom.client.util.Render3D;
+import com.phantom.client.util.RenderContext;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.Container;
@@ -17,8 +18,6 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4f;
 
 import java.util.Map;
 
@@ -30,34 +29,26 @@ public final class StorageEsp extends Module {
     private final NumberSetting thickness = wholeNumber("Thickness", 2, 1, 5, "Line thickness in pixels");
     private final ColorSetting color = color("Color", 0xFF63D9A6, "Storage outline colour");
 
-    private Vec3 cameraPos = Vec3.ZERO;
-    private Matrix4f modelView = new Matrix4f();
-    private Matrix4f projection = new Matrix4f();
-    private boolean hasMatrices;
+    private final RenderContext renderContext = new RenderContext();
 
     public StorageEsp() {
         super("Storage ESP", "Outlines all nearby storage containers", Category.RENDER);
     }
 
     @Override
-    protected void onEnable() { hasMatrices = false; }
+    protected void onEnable() { renderContext.invalidate(); }
 
     @Override
-    protected void onDisable() { hasMatrices = false; }
+    protected void onDisable() { renderContext.invalidate(); }
 
     @Override
     public void onRender3D(Render3DEvent event, float partialTick) {
-        if (event == null || event.camera() == null || event.modelView() == null || event.projection() == null) return;
-        Vec3 pos = event.camera().getPosition();
-        cameraPos = new Vec3(pos.x, pos.y, pos.z);
-        modelView = new Matrix4f(event.modelView());
-        projection = new Matrix4f(event.projection());
-        hasMatrices = true;
+        renderContext.update(event);
     }
 
     @Override
     public void onRender2D(Render2DEvent event) {
-        if (!hasMatrices || event == null) return;
+        if (!renderContext.valid() || event == null) return;
         ClientLevel level = Mc.level();
         if (level == null || Mc.player() == null) return;
         int chunkRadius = radius.getValue().intValue();
@@ -75,12 +66,14 @@ public final class StorageEsp extends Module {
                     if (!(blockEntity instanceof Container) || blockEntity.isRemoved()) continue;
                     AABB box = new AABB(entry.getKey()).deflate(0.05);
                     if (fill.getValue()) {
-                        float[] bounds = Render3D.screenBounds(box, cameraPos, modelView, projection, width, height);
+                        float[] bounds = Render3D.screenBounds(box, renderContext.cameraPos(),
+                                renderContext.modelView(), renderContext.projection(), width, height);
                         if (bounds != null) {
                             event.graphics().fill((int) bounds[0], (int) bounds[1], (int) bounds[2], (int) bounds[3], Render2D.withAlpha(outline, 34));
                         }
                     }
-                    Render3D.drawBox(event.graphics(), box, cameraPos, modelView, projection,
+                    Render3D.drawBox(event.graphics(), box, renderContext.cameraPos(),
+                            renderContext.modelView(), renderContext.projection(),
                             width, height, outline, corners.getValue(), thickness.getValue().intValue());
                 }
             }

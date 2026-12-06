@@ -9,13 +9,12 @@ import com.phantom.client.module.settings.ColorSetting;
 import com.phantom.client.module.settings.NumberSetting;
 import com.phantom.client.util.Mc;
 import com.phantom.client.util.Render3D;
+import com.phantom.client.util.RenderContext;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4f;
 
 /** Draws lines from the screen centre to filtered entities. */
 public final class Tracers extends Module {
@@ -28,34 +27,26 @@ public final class Tracers extends Module {
     private final ColorSetting mobColor = color("Mob Color", 0xFFFF7A5C, "Mob tracer colour");
     private final ColorSetting itemColor = color("Item Color", 0xFFFFD45E, "Item tracer colour");
 
-    private Vec3 cameraPos = Vec3.ZERO;
-    private Matrix4f modelView = new Matrix4f();
-    private Matrix4f projection = new Matrix4f();
-    private boolean hasMatrices;
+    private final RenderContext renderContext = new RenderContext();
 
     public Tracers() {
         super("Tracers", "Draws lines from the crosshair to entities", Category.RENDER);
     }
 
     @Override
-    protected void onEnable() { hasMatrices = false; }
+    protected void onEnable() { renderContext.invalidate(); }
 
     @Override
-    protected void onDisable() { hasMatrices = false; }
+    protected void onDisable() { renderContext.invalidate(); }
 
     @Override
     public void onRender3D(Render3DEvent event, float partialTick) {
-        if (event == null || event.camera() == null || event.modelView() == null || event.projection() == null) return;
-        Vec3 pos = event.camera().getPosition();
-        cameraPos = new Vec3(pos.x, pos.y, pos.z);
-        modelView = new Matrix4f(event.modelView());
-        projection = new Matrix4f(event.projection());
-        hasMatrices = true;
+        renderContext.update(event);
     }
 
     @Override
     public void onRender2D(Render2DEvent event) {
-        if (!hasMatrices || event == null) return;
+        if (!renderContext.valid() || event == null) return;
         ClientLevel level = Mc.level();
         if (level == null || Mc.player() == null) return;
         int width = event.graphics().guiWidth();
@@ -80,7 +71,8 @@ public final class Tracers extends Module {
             } else {
                 continue;
             }
-            Render3D.Point point = Render3D.project(entity.getBoundingBox().getCenter(), cameraPos, modelView, projection, width, height);
+            Render3D.Point point = Render3D.project(entity.getBoundingBox().getCenter(), renderContext.cameraPos(),
+                    renderContext.modelView(), renderContext.projection(), width, height);
             if (point.visible()) {
                 Render3D.drawLine(event.graphics(), centerX, centerY, point.x(), point.y(), color, thickness.getValue().intValue());
             }

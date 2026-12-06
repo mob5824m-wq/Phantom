@@ -2,6 +2,7 @@ package com.phantom.client.gui.clickgui;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.phantom.client.PhantomClient;
 import com.phantom.client.config.ConfigManager;
 import com.phantom.client.module.Category;
@@ -11,17 +12,22 @@ import com.phantom.client.util.Render2D;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import org.lwjgl.glfw.GLFW;
 
 import java.awt.Color;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Phantom's ClickGUI: a dark, animated panel with category navigation, search,
@@ -45,7 +51,10 @@ public final class ClickGuiScreen extends Screen {
     private String expandedModule;
     private final Map<String, Float> animation = new HashMap<>();
     private final Map<Object, Rect> widgetBounds = new HashMap<>();
-    private int scroll;
+    private float scroll;
+    private float scrollTarget;
+    private float settingsScroll;
+    private float settingsScrollTarget;
     private float openAnimation;
     private float dragOffsetX;
     private float dragOffsetY;
@@ -54,8 +63,24 @@ public final class ClickGuiScreen extends Screen {
     private ColorSetting colorPicker;
     private boolean draggingColor;
     private Setting<?> keybindListening;
+    private Module keybindModule;
     private StringSetting textEditing;
     private int frameCount;
+
+    // Ore block picker (opened from XRay's Block Filter setting).
+    private boolean blockPickerOpen;
+    private StringSetting blockPickerSetting;
+    private String blockPickerQuery = "";
+    private int blockPickerScroll;
+    private final List<String> blockPickerEntries = new ArrayList<>();
+    private final Set<String> blockPickerSelected = new LinkedHashSet<>();
+    private Rect blockPickerPanel;
+    private Rect blockPickerSearch;
+    private Rect blockPickerList;
+    private Rect blockPickerDone;
+    private Rect blockPickerAll;
+    private Rect blockPickerCancel;
+    private Rect blockPickerClose;
 
     // Profile manager overlay. Its hit targets are registered during render,
     // separately from widgetBounds (which is rebuilt every frame).
@@ -64,6 +89,10 @@ public final class ClickGuiScreen extends Screen {
     private final List<String> exports = new ArrayList<>();
     private Rect profilesButton;
     private boolean profilesOpen;
+    private boolean keybindsOpen;
+    private int globalKeybindEditing = -1;
+    private Rect keybindsButton;
+    private final List<OverlayTarget> keybindTargets = new ArrayList<>();
     private String profileName = "";
     private String selectedProfile;
     private String selectedExport;
@@ -108,6 +137,12 @@ public final class ClickGuiScreen extends Screen {
             keybindWarningTimer -= delta;
             if (keybindWarningTimer <= 0) keybindWarning = "";
         }
+        // Smoothly ease scrolling so the wheel feels natural rather than jumping a whole row.
+        float ease = Math.min(1.0F, delta * 20.0F);
+        scroll += (scrollTarget - scroll) * ease;
+        settingsScroll += (settingsScrollTarget - settingsScroll) * ease;
+        if (Math.abs(scrollTarget - scroll) < 0.05F) scroll = scrollTarget;
+        if (Math.abs(settingsScrollTarget - settingsScroll) < 0.05F) settingsScroll = settingsScrollTarget;
     }
 
     @Override
@@ -118,20 +153,18 @@ public final class ClickGuiScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
+        // Vanilla applies its gaussian blur + dark menu background inside super.render().
+        // It must run BEFORE the panel is drawn, otherwise the post-effect blurs the
+        // whole panel (selectors and keybind boxes end up smeared every frame).
+        super.render(g, mouseX, mouseY, delta);
         int theme = PhantomClient.config() == null ? 0xFF8B5CF6 : PhantomClient.config().getThemeColor();
         g.fill(0, 0, width, height, 0x8807070B);
         g.fill(0, 0, width, height, 0x33000000);
 
         int px = panelX;
         int py = panelY + (int) ((1.0F - openAnimation) * 26.0F);
-        float scale = 0.94F + openAnimation * 0.06F;
-        int w = (int) (PANEL_WIDTH * scale);
-        int h = (int) (PANEL_HEIGHT * scale);
-
-        g.pose().pushPose();
-        g.pose().translate(px, py, 0.0);
-        g.pose().scale(scale, scale, 1.0F);
-        g.pose().translate(-px, -py, 0.0);
+        int w = PANEL_WIDTH;
+        int h = PANEL_HEIGHT;
 
         Render2D.roundRect(g, px + 6, py + 10, w, h, 12, 0x88000000);
         Render2D.roundRect(g, px, py, w, h, 12, 0xFF12131A);
@@ -145,11 +178,10 @@ public final class ClickGuiScreen extends Screen {
         drawModuleList(g, px, py, w, h, theme, mouseX, mouseY);
         if (expandedModule != null) drawSettings(g, px, py, w, h, theme, mouseX, mouseY);
         drawFooter(g, px, py, w, h, theme);
-
-        g.pose().popPose();
         if (colorPicker != null) drawColorPicker(g, mouseX, mouseY, theme);
         if (profilesOpen) drawProfileOverlay(g, theme, mouseX, mouseY);
-        super.render(g, mouseX, mouseY, delta);
+        if (keybindsOpen) drawKeybindsOverlay(g, theme, mouseX, mouseY);
+        if (blockPickerOpen) drawBlockPicker(g, theme, mouseX, mouseY);
     }
 
     private void drawBrand(GuiGraphics g, int px, int py, int theme) {
@@ -198,6 +230,13 @@ public final class ClickGuiScreen extends Screen {
         }
         int footerY = y + h - HEADER_HEIGHT - 48;
         int buttonY = footerY - 36;
+        int keybindY = buttonY - 32;
+        boolean keybindHover = Render2D.contains(x + 5, keybindY, mouseX, mouseY, NAV_WIDTH - 18, 26);
+        Render2D.roundRect(g, x + 5, keybindY, NAV_WIDTH - 18, 26, 6,
+                keybindsOpen ? Render2D.withAlpha(theme, 190) : keybindHover ? 0xFF2B2E3D : 0xFF212430);
+        Render2D.text(g, "KEYBINDS", x + 12, keybindY + 7,
+                keybindsOpen ? 0xFFFFFFFF : 0xFFC3C7D8, true);
+        keybindsButton = new Rect(x + 5, keybindY, NAV_WIDTH - 18, 26);
         boolean hover = Render2D.contains(x + 5, buttonY, mouseX, mouseY, NAV_WIDTH - 18, 26);
         Render2D.roundRect(g, x + 5, buttonY, NAV_WIDTH - 18, 26, 6,
                 profilesOpen ? Render2D.withAlpha(theme, 190) : hover ? 0xFF2B2E3D : 0xFF212430);
@@ -228,8 +267,9 @@ public final class ClickGuiScreen extends Screen {
         g.enableScissor(x + 2, y - 5, x + width - 2, y + height - 2);
         List<Module> modules = filteredModules();
         int maxScroll = Math.max(0, modules.size() * ROW_HEIGHT - height + 12);
-        scroll = Math.max(0, Math.min(scroll, maxScroll));
-        int rowY = y - scroll;
+        scroll = Math.max(0.0F, Math.min(scroll, maxScroll));
+        scrollTarget = Math.max(0.0F, Math.min(scrollTarget, maxScroll));
+        int rowY = y - Math.round(scroll);
         for (Module module : modules) {
             if (rowY + ROW_HEIGHT >= y - 6 && rowY <= y + height) {
                 boolean hover = Render2D.contains(x, rowY, mouseX, mouseY, width - 4, ROW_HEIGHT - 2);
@@ -244,8 +284,13 @@ public final class ClickGuiScreen extends Screen {
                     if (Render2D.textWidth(hint) > width - 130) hint = hint.substring(0, Math.max(0, width / 9)) + "...";
                     Render2D.text(g, hint, x + 22 + Render2D.textWidth(module.getName()) + 12, rowY + 8, 0xFF6F748C, false);
                 }
+                String key = keyLabel(module.getKeybind());
+                int stateX = x + width - 42;
+                if (!"None".equals(key)) {
+                    Render2D.text(g, key, x + width - 20 - Render2D.textWidth(key), rowY + 17, 0xFF6F748C, false);
+                }
                 String state = module.isEnabled() ? "ON" : "OFF";
-                Render2D.text(g, state, x + width - 42, rowY + 7, module.isEnabled() ? theme : 0xFF5B6075, false);
+                Render2D.text(g, state, stateX, rowY + 7, module.isEnabled() ? theme : 0xFF5B6075, false);
                 String arrow = animation.getOrDefault(module.getName(), 0.0F) > 0.5F ? "-" : "+";
                 Render2D.text(g, arrow, x + width - 18, rowY + 5, 0xFF8C93A9, false);
             }
@@ -285,57 +330,102 @@ public final class ClickGuiScreen extends Screen {
         drawToggle(g, x + width - 52, y + 40, enabled, theme);
         widgetBounds.put(new ToggleRef(module), new Rect(x + width - 54, y + 38, 34, 20));
 
-        int rowY = y + 74;
-        for (Setting<?> setting : module.getSettings()) {
-            Render2D.text(g, setting.getName(), x + 12, rowY, 0xFFC7CBDA, false);
-            int controlY = rowY + 14;
-            int controlWidth = width - 24;
-            if (setting instanceof BooleanSetting booleanSetting) {
-                Render2D.roundRect(g, x + 12, controlY, controlWidth, 22, 6, 0xFF232634);
-                drawToggle(g, x + 12 + controlWidth - 30, controlY + 4, booleanSetting.getValue(), theme);
-                widgetBounds.put(setting, new Rect(x + 12, controlY, controlWidth, 22));
-            } else if (setting instanceof NumberSetting numberSetting) {
-                Render2D.roundRect(g, x + 12, controlY, controlWidth, 22, 6, 0xFF232634);
-                float progress = numberSetting.normalized();
-                Render2D.roundRect(g, x + 12, controlY, (int) (controlWidth * progress), 22, 6, Render2D.withAlpha(theme, 190));
-                String display = numberSetting.isInteger() ? String.valueOf(numberSetting.getValue().intValue())
-                        : String.format("%.2f", numberSetting.getValue());
-                Render2D.centeredText(g, display, x + 12 + controlWidth / 2.0F, controlY + 5, 0xFFFFFFFF, false);
-                widgetBounds.put(setting, new Rect(x + 12, controlY, controlWidth, 22));
-            } else if (setting instanceof ModeSetting modeSetting) {
-                Render2D.roundRect(g, x + 12, controlY, controlWidth, 22, 6, 0xFF232634);
-                Render2D.centeredText(g, modeSetting.getValue(), x + 12 + controlWidth / 2.0F, controlY + 5, 0xFFFFFFFF, false);
-                Render2D.text(g, "<", x + 17, controlY + 5, 0xFF8D93A9, false);
-                Render2D.text(g, ">", x + width - 24, controlY + 5, 0xFF8D93A9, false);
-                widgetBounds.put(setting, new Rect(x + 12, controlY, controlWidth, 22));
-            } else if (setting instanceof ColorSetting colorSetting) {
-                Render2D.roundRect(g, x + 12, controlY, controlWidth, 22, 6, 0xFF232634);
-                Render2D.roundRect(g, x + 17, controlY + 4, 56, 14, 4, colorSetting.getValue());
-                Render2D.roundOutline(g, x + 17, controlY + 4, 56, 14, 4, 1, 0xFFB8BCCB);
-                Render2D.text(g, String.format("#%06X", colorSetting.rgb()), x + 81, controlY + 5, 0xFFD6D9E6, false);
-                widgetBounds.put(setting, new Rect(x + 12, controlY, controlWidth, 22));
-            } else if (setting instanceof KeybindSetting keybindSetting) {
-                boolean listening = setting == keybindListening;
-                Render2D.roundRect(g, x + 12, controlY, controlWidth, 22, 6, listening ? theme : 0xFF232634);
-                String label = listening ? "Press a key..." : keybindSetting.displayName();
-                Render2D.centeredText(g, label, x + 12 + controlWidth / 2.0F, controlY + 5,
-                        listening ? 0xFFFFFFFF : 0xFFD6D9E6, false);
-                widgetBounds.put(setting, new Rect(x + 12, controlY, controlWidth, 22));
-            } else if (setting instanceof StringSetting stringSetting) {
-                boolean editing = setting == textEditing;
-                Render2D.roundRect(g, x + 12, controlY, controlWidth, 22, 6, editing ? theme : 0xFF232634);
-                String value = stringSetting.getValue();
-                String label = value.isEmpty() ? "Click to type..." : fitText(value, controlWidth - 14);
-                Render2D.text(g, label, x + 18, controlY + 5,
-                        editing ? 0xFFFFFFFF : value.isEmpty() ? 0xFF747A90 : 0xFFD6D9E6, false);
-                widgetBounds.put(setting, new Rect(x + 12, controlY, controlWidth, 22));
-            }
-            if (!setting.getDescription().isEmpty() && mouseY >= controlY && mouseY <= controlY + 22
-                    && mouseX >= x + 12 && mouseX <= x + 12 + controlWidth) {
-                g.renderTooltip(Minecraft.getInstance().font, Component.literal(setting.getDescription()), mouseX, mouseY + 18);
-            }
-            rowY += 43;
+        int listTop = y + 72;
+        int listBottom = y + height - 8;
+        int rowHeight = 43;
+        int contentHeight = rowHeight * (module.getSettings().size() + 1) + 8;
+        int maxScroll = Math.max(0, contentHeight - (listBottom - listTop));
+        settingsScroll = Math.max(0.0F, Math.min(settingsScroll, maxScroll));
+        settingsScrollTarget = Math.max(0.0F, Math.min(settingsScrollTarget, maxScroll));
+
+        String tooltip = null;
+        g.enableScissor(x + 1, listTop, x + width - 1, listBottom);
+        int rowY = listTop - Math.round(settingsScroll);
+
+        // Module keybind: a per-module "macro" that can be rebound from here.
+        if (rowY + 14 >= listTop && rowY + 36 <= listBottom) {
+            drawKeybindRow(g, module, x, rowY, width, theme);
         }
+        rowY += rowHeight;
+
+        for (Setting<?> setting : module.getSettings()) {
+            boolean visible = rowY + 14 >= listTop && rowY + 36 <= listBottom;
+            if (visible) {
+                Render2D.text(g, setting.getName(), x + 12, rowY, 0xFFC7CBDA, false);
+                int controlY = rowY + 14;
+                int controlWidth = width - 24;
+                if (setting instanceof BooleanSetting booleanSetting) {
+                    Render2D.roundRect(g, x + 12, controlY, controlWidth, 22, 6, 0xFF232634);
+                    drawToggle(g, x + 12 + controlWidth - 30, controlY + 4, booleanSetting.getValue(), theme);
+                    widgetBounds.put(setting, new Rect(x + 12, controlY, controlWidth, 22));
+                } else if (setting instanceof NumberSetting numberSetting) {
+                    Render2D.roundRect(g, x + 12, controlY, controlWidth, 22, 6, 0xFF232634);
+                    float progress = numberSetting.normalized();
+                    Render2D.roundRect(g, x + 12, controlY, (int) (controlWidth * progress), 22, 6, Render2D.withAlpha(theme, 190));
+                    String display = numberSetting.isInteger() ? String.valueOf(numberSetting.getValue().intValue())
+                            : String.format("%.2f", numberSetting.getValue());
+                    Render2D.centeredText(g, display, x + 12 + controlWidth / 2.0F, controlY + 5, 0xFFFFFFFF, false);
+                    widgetBounds.put(setting, new Rect(x + 12, controlY, controlWidth, 22));
+                } else if (setting instanceof ModeSetting modeSetting) {
+                    Render2D.roundRect(g, x + 12, controlY, controlWidth, 22, 6, 0xFF232634);
+                    Render2D.centeredText(g, modeSetting.getValue(), x + 12 + controlWidth / 2.0F, controlY + 5, 0xFFFFFFFF, false);
+                    Render2D.text(g, "<", x + 17, controlY + 5, 0xFF8D93A9, false);
+                    Render2D.text(g, ">", x + width - 24, controlY + 5, 0xFF8D93A9, false);
+                    widgetBounds.put(setting, new Rect(x + 12, controlY, controlWidth, 22));
+                } else if (setting instanceof ColorSetting colorSetting) {
+                    Render2D.roundRect(g, x + 12, controlY, controlWidth, 22, 6, 0xFF232634);
+                    Render2D.roundRect(g, x + 17, controlY + 4, 56, 14, 4, colorSetting.getValue());
+                    Render2D.roundOutline(g, x + 17, controlY + 4, 56, 14, 4, 1, 0xFFB8BCCB);
+                    Render2D.text(g, String.format("#%06X", colorSetting.rgb()), x + 81, controlY + 5, 0xFFD6D9E6, false);
+                    widgetBounds.put(setting, new Rect(x + 12, controlY, controlWidth, 22));
+                } else if (setting instanceof KeybindSetting keybindSetting) {
+                    boolean listening = setting == keybindListening;
+                    Render2D.roundRect(g, x + 12, controlY, controlWidth, 22, 6, listening ? theme : 0xFF232634);
+                    String label = listening ? "Press a key..." : keybindSetting.displayName();
+                    Render2D.centeredText(g, label, x + 12 + controlWidth / 2.0F, controlY + 5,
+                            listening ? 0xFFFFFFFF : 0xFFD6D9E6, false);
+                    widgetBounds.put(setting, new Rect(x + 12, controlY, controlWidth, 22));
+                } else if (setting instanceof StringSetting stringSetting) {
+                    boolean isBlockFilter = isBlockFilterSetting(stringSetting);
+                    boolean editing = setting == textEditing && !isBlockFilter;
+                    Render2D.roundRect(g, x + 12, controlY, controlWidth, 22, 6, editing ? theme : 0xFF232634);
+                    if (isBlockFilter) {
+                        int count = filterCount(stringSetting.getValue());
+                        String label = count == 0 ? "All ores - click to choose"
+                                : count + " block type" + (count == 1 ? "" : "s") + " selected";
+                        Render2D.text(g, label, x + 18, controlY + 5,
+                                count == 0 ? 0xFF747A90 : 0xFFD6D9E6, false);
+                        Render2D.text(g, ">", x + width - 24, controlY + 5, 0xFF8D93A9, false);
+                    } else {
+                        String value = stringSetting.getValue();
+                        String label = value.isEmpty() ? "Click to type..." : fitText(value, controlWidth - 14);
+                        Render2D.text(g, label, x + 18, controlY + 5,
+                                editing ? 0xFFFFFFFF : value.isEmpty() ? 0xFF747A90 : 0xFFD6D9E6, false);
+                    }
+                    widgetBounds.put(setting, new Rect(x + 12, controlY, controlWidth, 22));
+                }
+                if (!setting.getDescription().isEmpty() && mouseY >= controlY && mouseY <= controlY + 22
+                        && mouseX >= x + 12 && mouseX <= x + 12 + controlWidth) {
+                    tooltip = setting.getDescription();
+                }
+            }
+            rowY += rowHeight;
+        }
+        g.disableScissor();
+
+        if (tooltip != null) {
+            g.renderTooltip(Minecraft.getInstance().font, Component.literal(tooltip), mouseX, mouseY + 18);
+        }
+
+        if (maxScroll > 0) {
+            int trackX = x + width - 6;
+            int trackHeight = listBottom - listTop;
+            int thumb = Math.max(18, trackHeight * trackHeight / Math.max(1, contentHeight));
+            int thumbY = listTop + (int) ((trackHeight - thumb) * (settingsScroll / (float) maxScroll));
+            g.fill(trackX, listTop, trackX + 2, listBottom, 0xFF2E3141);
+            g.fill(trackX, thumbY, trackX + 2, thumbY + thumb, theme);
+        }
+
         if (keybindWarningTimer > 0 && !keybindWarning.isEmpty()) {
             int warnY = y + height - 28;
             Render2D.roundRect(g, x + 12, warnY, width - 24, 20, 5, 0xCC4A1F2B);
@@ -344,9 +434,254 @@ public final class ClickGuiScreen extends Screen {
         }
     }
 
+    private void drawKeybindRow(GuiGraphics g, Module module, int x, int rowY, int width, int theme) {
+        Render2D.text(g, "Keybind", x + 12, rowY, 0xFFC7CBDA, false);
+        int controlY = rowY + 14;
+        int controlWidth = width - 24;
+        boolean listening = keybindModule == module;
+        Render2D.roundRect(g, x + 12, controlY, controlWidth, 22, 6, listening ? theme : 0xFF232634);
+        String label = listening ? "Press a key..." : keyLabel(module.getKeybind());
+        Render2D.centeredText(g, label, x + 12 + controlWidth / 2.0F, controlY + 5,
+                listening ? 0xFFFFFFFF : 0xFFD6D9E6, false);
+        widgetBounds.put(new KeybindRef(module), new Rect(x + 12, controlY, controlWidth, 22));
+    }
+
+    private static String keyLabel(int key) {
+        if (key < 0 || key == GLFW.GLFW_KEY_UNKNOWN) return "None";
+        String name = InputConstants.getKey(key, 0).getDisplayName().getString();
+        return name.isEmpty() ? "Key " + key : name;
+    }
+
+    private static boolean isBlockFilterSetting(StringSetting setting) {
+        return setting != null && "Block Filter".equalsIgnoreCase(setting.getName());
+    }
+
+    private static int filterCount(String value) {
+        if (value == null || value.isBlank()) return 0;
+        int count = 0;
+        for (String part : value.split(",")) if (!part.isBlank()) count++;
+        return count;
+    }
+
     private void drawToggle(GuiGraphics g, int x, int y, boolean on, int theme) {
         Render2D.roundRect(g, x, y, 30, 16, 8, on ? theme : 0xFF3A3D4D);
         Render2D.roundRect(g, on ? x + 16 : x + 2, y + 2, 12, 12, 6, 0xFFF5F5FA);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Ore block picker                                                    */
+    /* ------------------------------------------------------------------ */
+
+    private void openBlockPicker(StringSetting setting) {
+        blockPickerSetting = setting;
+        blockPickerOpen = true;
+        blockPickerQuery = "";
+        blockPickerScroll = 0;
+        keybindListening = null;
+        keybindModule = null;
+        textEditing = null;
+        colorPicker = null;
+        keybindsOpen = false;
+        globalKeybindEditing = -1;
+        if (blockPickerEntries.isEmpty()) {
+            for (ResourceLocation id : BuiltInRegistries.BLOCK.keySet()) {
+                String path = id.getPath();
+                if (path.contains("ore") || path.equals("ancient_debris")) {
+                    blockPickerEntries.add(id.toString());
+                }
+            }
+            blockPickerEntries.sort(String.CASE_INSENSITIVE_ORDER);
+        }
+        blockPickerSelected.clear();
+        String value = setting.getValue();
+        if (value != null && !value.isBlank()) {
+            for (String token : value.split(",")) {
+                String wanted = token.trim();
+                if (wanted.isEmpty()) continue;
+                for (String entry : blockPickerEntries) {
+                    if (entry.equalsIgnoreCase(wanted) || blockPath(entry).equalsIgnoreCase(wanted)) {
+                        blockPickerSelected.add(entry);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    private void closeBlockPicker() {
+        blockPickerOpen = false;
+        blockPickerSetting = null;
+        blockPickerQuery = "";
+        blockPickerScroll = 0;
+    }
+
+    private void applyBlockPicker() {
+        if (blockPickerSetting != null) {
+            blockPickerSetting.setValue(String.join(",", blockPickerSelected));
+            if (PhantomClient.config() != null) PhantomClient.config().saveSoon();
+        }
+        closeBlockPicker();
+    }
+
+    private List<String> filteredBlockPicker() {
+        String query = blockPickerQuery.trim().toLowerCase(Locale.ROOT);
+        if (query.isEmpty()) return blockPickerEntries;
+        List<String> matches = new ArrayList<>();
+        for (String entry : blockPickerEntries) {
+            if (entry.toLowerCase(Locale.ROOT).contains(query)) matches.add(entry);
+        }
+        return matches;
+    }
+
+    private static String blockPath(String id) {
+        int colon = id.indexOf(':');
+        return colon < 0 ? id : id.substring(colon + 1);
+    }
+
+    private static String blockDisplayName(String id) {
+        String path = blockPath(id);
+        StringBuilder out = new StringBuilder(path.length());
+        boolean upper = true;
+        for (char c : path.toCharArray()) {
+            if (c == '_') {
+                out.append(' ');
+                upper = true;
+            } else {
+                out.append(upper ? Character.toUpperCase(c) : c);
+                upper = false;
+            }
+        }
+        int colon = id.indexOf(':');
+        if (colon > 0 && !"minecraft".equals(id.substring(0, colon))) {
+            out.append(" (").append(id, 0, colon).append(')');
+        }
+        return out.toString();
+    }
+
+    private void drawBlockPicker(GuiGraphics g, int theme, int mouseX, int mouseY) {
+        g.fill(0, 0, width, height, 0x88000000);
+        int pw = 440;
+        int ph = 376;
+        int ox = Math.max(6, Math.min(width - pw - 6, panelX + 28));
+        int oy = Math.max(6, Math.min(height - ph - 6, panelY + 28));
+        blockPickerPanel = new Rect(ox, oy, pw, ph);
+        Render2D.roundRect(g, ox + 5, oy + 6, pw, ph, 12, 0x88000000);
+        Render2D.roundRect(g, ox, oy, pw, ph, 12, 0xFF151720);
+        Render2D.roundOutline(g, ox, oy, pw, ph, 12, 1, Render2D.withAlpha(theme, 180));
+
+        Render2D.text(g, "SELECT ORE BLOCKS", ox + 14, oy + 12, theme, true);
+        Render2D.text(g, "Click a block to include or exclude it", ox + 14, oy + 26, 0xFF747A90, false);
+        blockPickerClose = new Rect(ox + pw - 30, oy + 9, 20, 20);
+        Render2D.roundRect(g, blockPickerClose.x(), blockPickerClose.y(), 18, 18, 6, 0xFF8B2D3A);
+        Render2D.text(g, "x", blockPickerClose.x() + 6, blockPickerClose.y() + 1, 0xFFFFFFFF, false);
+
+        blockPickerSearch = new Rect(ox + 14, oy + 44, pw - 28, 24);
+        Render2D.roundRect(g, blockPickerSearch.x(), blockPickerSearch.y(), blockPickerSearch.width(),
+                blockPickerSearch.height(), 6, 0xFF222531);
+        Render2D.roundOutline(g, blockPickerSearch.x(), blockPickerSearch.y(), blockPickerSearch.width(),
+                blockPickerSearch.height(), 6, 1, Render2D.withAlpha(theme, 150));
+        String query = blockPickerQuery.isEmpty() ? "Search blocks..." : blockPickerQuery;
+        Render2D.text(g, query, blockPickerSearch.x() + 8, blockPickerSearch.y() + 6,
+                blockPickerQuery.isEmpty() ? 0xFF6C7186 : 0xFFE7E9F3, false);
+        if ((frameCount / 20) % 2 == 0) {
+            int caret = blockPickerSearch.x() + 8 + Render2D.textWidth(query);
+            g.fill(caret, blockPickerSearch.y() + 6, caret + 1, blockPickerSearch.y() + 18, theme);
+        }
+
+        List<String> entries = filteredBlockPicker();
+        int rowH = 18;
+        blockPickerList = new Rect(ox + 14, oy + 76, pw - 28, ph - 148);
+        Render2D.roundRect(g, blockPickerList.x(), blockPickerList.y(), blockPickerList.width(),
+                blockPickerList.height(), 7, 0xFF1B1D28);
+        int maxScroll = Math.max(0, entries.size() * rowH - blockPickerList.height() + 6);
+        blockPickerScroll = Math.max(0, Math.min(blockPickerScroll, maxScroll));
+        g.enableScissor(blockPickerList.x() + 1, blockPickerList.y() + 1,
+                blockPickerList.x() + blockPickerList.width() - 1,
+                blockPickerList.y() + blockPickerList.height() - 1);
+        int rowY = blockPickerList.y() + 3 - blockPickerScroll;
+        for (String entry : entries) {
+            if (rowY + rowH >= blockPickerList.y() && rowY <= blockPickerList.y() + blockPickerList.height()) {
+                boolean selected = blockPickerSelected.contains(entry);
+                boolean hover = Render2D.contains(blockPickerList.x() + 3, rowY, mouseX, mouseY,
+                        blockPickerList.width() - 8, rowH);
+                if (selected || hover) {
+                    Render2D.roundRect(g, blockPickerList.x() + 3, rowY, blockPickerList.width() - 8, rowH - 1, 4,
+                            selected ? Render2D.withAlpha(theme, 95) : 0xFF242735);
+                }
+                int boxX = blockPickerList.x() + 7;
+                int boxY = rowY + 2;
+                Render2D.roundRect(g, boxX, boxY, 13, 13, 3, selected ? theme : 0xFF2A2D3B);
+                Render2D.roundOutline(g, boxX, boxY, 13, 13, 3, 1, selected ? theme : 0xFF454A5E);
+                if (selected) Render2D.text(g, "x", boxX + 4, boxY + 1, 0xFF10121A, false);
+                Render2D.text(g, blockDisplayName(entry), blockPickerList.x() + 27, rowY + 3,
+                        selected ? 0xFFFFFFFF : 0xFFB9BED0, false);
+            }
+            rowY += rowH;
+        }
+        g.disableScissor();
+
+        if (maxScroll > 0) {
+            int trackX = blockPickerList.x() + blockPickerList.width() - 5;
+            int trackHeight = blockPickerList.height();
+            int thumb = Math.max(18, trackHeight * trackHeight / Math.max(1, entries.size() * rowH));
+            int thumbY = blockPickerList.y() + (int) ((trackHeight - thumb) * (blockPickerScroll / (float) maxScroll));
+            g.fill(trackX, blockPickerList.y(), trackX + 2, blockPickerList.y() + trackHeight, 0xFF2E3141);
+            g.fill(trackX, thumbY, trackX + 2, thumbY + thumb, theme);
+        }
+
+        int buttonY = oy + ph - 52;
+        blockPickerDone = new Rect(ox + 14, buttonY, 100, 26);
+        blockPickerAll = new Rect(ox + 124, buttonY, 100, 26);
+        blockPickerCancel = new Rect(ox + 234, buttonY, 100, 26);
+        drawPickerButton(g, blockPickerDone, "Done", "done", theme, mouseX, mouseY);
+        drawPickerButton(g, blockPickerAll, "Show All", "all", theme, mouseX, mouseY);
+        drawPickerButton(g, blockPickerCancel, "Cancel", "cancel", theme, mouseX, mouseY);
+
+        String status = blockPickerSelected.isEmpty()
+                ? "Nothing selected - all detected ores will be shown"
+                : blockPickerSelected.size() + " block type" + (blockPickerSelected.size() == 1 ? "" : "s") + " selected";
+        Render2D.text(g, truncate(status, pw - 28), ox + 14, oy + ph - 20, 0xFF6F748A, false);
+    }
+
+    private void drawPickerButton(GuiGraphics g, Rect rect, String label, String id, int theme, int mouseX, int mouseY) {
+        boolean hover = rect.contains(mouseX, mouseY);
+        boolean primary = "done".equals(id);
+        Render2D.roundRect(g, rect.x(), rect.y(), rect.width(), rect.height(), 6,
+                primary ? Render2D.withAlpha(theme, hover ? 230 : 190)
+                        : hover ? 0xFF303446 : 0xFF252835);
+        Render2D.centeredText(g, label, rect.x() + rect.width() / 2.0F, rect.y() + 7, 0xFFF0F1F7, false);
+    }
+
+    private boolean handleBlockPickerClick(int mx, int my) {
+        if (blockPickerClose != null && blockPickerClose.contains(mx, my)) {
+            closeBlockPicker();
+            return true;
+        }
+        if (blockPickerDone != null && blockPickerDone.contains(mx, my)) {
+            applyBlockPicker();
+            return true;
+        }
+        if (blockPickerAll != null && blockPickerAll.contains(mx, my)) {
+            blockPickerSelected.clear();
+            return true;
+        }
+        if (blockPickerCancel != null && blockPickerCancel.contains(mx, my)) {
+            closeBlockPicker();
+            return true;
+        }
+        if (blockPickerSearch != null && blockPickerSearch.contains(mx, my)) {
+            return true;
+        }
+        if (blockPickerList != null && blockPickerList.contains(mx, my)) {
+            int index = (my - blockPickerList.y() - 3 + blockPickerScroll) / 18;
+            List<String> entries = filteredBlockPicker();
+            if (index >= 0 && index < entries.size()) {
+                String entry = entries.get(index);
+                if (!blockPickerSelected.remove(entry)) blockPickerSelected.add(entry);
+            }
+            return true;
+        }
+        return true;
     }
 
     private void drawFooter(GuiGraphics g, int px, int py, int w, int h, int theme) {
@@ -398,6 +733,8 @@ public final class ClickGuiScreen extends Screen {
 
     private void openProfiles() {
         profilesOpen = true;
+        keybindsOpen = false;
+        globalKeybindEditing = -1;
         searchFocused = false;
         colorPicker = null;
         keybindListening = null;
@@ -659,6 +996,104 @@ public final class ClickGuiScreen extends Screen {
         }
     }
 
+    /* ------------------------------------------------------------------ */
+    /* Global keybind overlay                                              */
+    /* ------------------------------------------------------------------ */
+
+    private void openKeybinds() {
+        keybindsOpen = true;
+        profilesOpen = false;
+        blockPickerOpen = false;
+        keybindListening = null;
+        keybindModule = null;
+        textEditing = null;
+        colorPicker = null;
+        globalKeybindEditing = -1;
+    }
+
+    private void closeKeybinds() {
+        keybindsOpen = false;
+        globalKeybindEditing = -1;
+    }
+
+    private int globalKey(int index) {
+        ConfigManager config = PhantomClient.config();
+        if (config == null) return -1;
+        return switch (index) {
+            case 0 -> config.getClickGuiKey();
+            case 1 -> config.getHudEditorKey();
+            case 2 -> config.getPanicKey();
+            default -> -1;
+        };
+    }
+
+    private void applyGlobalKey(int index, int key) {
+        ConfigManager config = PhantomClient.config();
+        if (config == null) return;
+        switch (index) {
+            case 0 -> config.setClickGuiKey(key);
+            case 1 -> config.setHudEditorKey(key);
+            case 2 -> config.setPanicKey(key);
+            default -> { }
+        }
+    }
+
+    private static String globalKeyLabel(int index) {
+        return switch (index) {
+            case 0 -> "Click GUI";
+            case 1 -> "HUD Editor";
+            case 2 -> "Panic (disable all)";
+            default -> "Unknown";
+        };
+    }
+
+    private void drawKeybindsOverlay(GuiGraphics g, int theme, int mouseX, int mouseY) {
+        keybindTargets.clear();
+        int pw = 360;
+        int ph = 232;
+        int ox = Math.max(6, Math.min(width - pw - 6, panelX + 54));
+        int oy = Math.max(6, Math.min(height - ph - 6, panelY + 54));
+        g.fill(0, 0, width, height, 0x77000000);
+        Render2D.roundRect(g, ox + 5, oy + 6, pw, ph, 12, 0x88000000);
+        Render2D.roundRect(g, ox, oy, pw, ph, 12, 0xFF151720);
+        Render2D.roundOutline(g, ox, oy, pw, ph, 12, 1, Render2D.withAlpha(theme, 170));
+        Render2D.text(g, "KEYBINDS", ox + 14, oy + 12, theme, true);
+        Render2D.roundRect(g, ox + pw - 28, oy + 9, 18, 18, 6, 0xFF8B2D3A);
+        Render2D.text(g, "x", ox + pw - 22, oy + 10, 0xFFFFFFFF, false);
+        keybindTargets.add(new OverlayTarget("close", -1, new Rect(ox + pw - 30, oy + 7, 22, 22)));
+
+        for (int i = 0; i < 3; i++) {
+            int rowY = oy + 44 + i * 42;
+            Render2D.text(g, globalKeyLabel(i), ox + 14, rowY + 7, 0xFFC7CBDA, false);
+            Rect pill = new Rect(ox + pw - 150, rowY, 136, 24);
+            boolean editing = globalKeybindEditing == i;
+            Render2D.roundRect(g, pill.x(), pill.y(), pill.width(), pill.height(), 6,
+                    editing ? theme : 0xFF232634);
+            String label = editing ? "Press a key..." : keyLabel(globalKey(i));
+            Render2D.centeredText(g, label, pill.x() + pill.width() / 2.0F, pill.y() + 7,
+                    editing ? 0xFFFFFFFF : 0xFFD6D9E6, false);
+            keybindTargets.add(new OverlayTarget("bind", i, pill));
+            if (i < 2) g.fill(ox + 14, rowY + 32, ox + pw - 14, rowY + 33, 0xFF232634);
+        }
+
+        Render2D.text(g, "Click a key, then press a new key. Backspace unbinds.",
+                ox + 14, oy + ph - 24, 0xFF6F748A, false);
+    }
+
+    private boolean handleKeybindsClick(int mx, int my) {
+        for (int i = keybindTargets.size() - 1; i >= 0; i--) {
+            OverlayTarget target = keybindTargets.get(i);
+            if (!target.rect().contains(mx, my)) continue;
+            if ("close".equals(target.action())) {
+                closeKeybinds();
+            } else if ("bind".equals(target.action())) {
+                globalKeybindEditing = target.index();
+            }
+            return true;
+        }
+        return true;
+    }
+
     private static String fitText(String value, int maxWidth) {
         if (Render2D.textWidth(value) <= maxWidth) return value;
         String trimmed = value;
@@ -679,6 +1114,12 @@ public final class ClickGuiScreen extends Screen {
         int my = (int) mouseY;
         int w = PANEL_WIDTH;
         int h = PANEL_HEIGHT;
+        if (blockPickerOpen) {
+            return handleBlockPickerClick(mx, my);
+        }
+        if (keybindsOpen) {
+            return handleKeybindsClick(mx, my);
+        }
         if (colorPicker != null) {
             if (mx >= panelX + PANEL_WIDTH - 250 && mx <= panelX + PANEL_WIDTH - 26
                     && my >= panelY + 300 && my <= panelY + 412) {
@@ -700,6 +1141,10 @@ public final class ClickGuiScreen extends Screen {
         }
         if (profilesOpen) {
             handleOverlayClick(mx, my);
+            return true;
+        }
+        if (keybindsButton != null && keybindsButton.contains(mx, my)) {
+            openKeybinds();
             return true;
         }
         if (profilesButton != null && profilesButton.contains(mx, my)) {
@@ -724,6 +1169,11 @@ public final class ClickGuiScreen extends Screen {
                 selected = Category.values()[index];
                 expandedModule = null;
                 scroll = 0;
+                scrollTarget = 0;
+                settingsScroll = 0;
+                settingsScrollTarget = 0;
+                keybindListening = null;
+                keybindModule = null;
                 return true;
             }
         }
@@ -741,12 +1191,19 @@ public final class ClickGuiScreen extends Screen {
         int listY = panelY + HEADER_HEIGHT + 44;
         int listWidth = w - NAV_WIDTH - (expandedModule == null ? 24 : SETTINGS_WIDTH + 36);
         if (mx >= listX && mx <= listX + listWidth - 4 && my >= listY - 6 && my <= listY + h - HEADER_HEIGHT - 66) {
-            int index = (my - listY + scroll) / ROW_HEIGHT;
+            int index = (my - listY + Math.round(scroll)) / ROW_HEIGHT;
             if (index >= 0 && index < modules.size()) {
                 Module module = modules.get(index);
                 int rowRight = listX + listWidth - 10;
                 if (mx >= rowRight - 12) {
-                    expandedModule = expandedModule != null && expandedModule.equals(module.getName()) ? null : module.getName();
+                    boolean same = expandedModule != null && expandedModule.equals(module.getName());
+                    expandedModule = same ? null : module.getName();
+                    settingsScroll = 0;
+                    settingsScrollTarget = 0;
+                    keybindListening = null;
+                    keybindModule = null;
+                    textEditing = null;
+                    colorPicker = null;
                 } else {
                     module.toggle();
                 }
@@ -763,6 +1220,13 @@ public final class ClickGuiScreen extends Screen {
         if (module == null) return false;
         Rect toggle = widgetBounds.get(new ToggleRef(module));
         if (toggle != null && toggle.contains(mx, my)) { module.toggle(); return true; }
+        Rect keybind = widgetBounds.get(new KeybindRef(module));
+        if (keybind != null && keybind.contains(mx, my)) {
+            keybindModule = module;
+            keybindListening = null;
+            textEditing = null;
+            return true;
+        }
         for (Map.Entry<Object, Rect> entry : widgetBounds.entrySet()) {
             if (!(entry.getKey() instanceof Setting<?> setting)) continue;
             Rect rect = entry.getValue();
@@ -778,8 +1242,13 @@ public final class ClickGuiScreen extends Screen {
                 colorPicker = colorSetting;
             } else if (setting instanceof KeybindSetting) {
                 keybindListening = setting;
+                keybindModule = null;
             } else if (setting instanceof StringSetting stringSetting) {
-                textEditing = stringSetting;
+                if (isBlockFilterSetting(stringSetting)) {
+                    openBlockPicker(stringSetting);
+                } else {
+                    textEditing = stringSetting;
+                }
             }
             return true;
         }
@@ -823,6 +1292,14 @@ public final class ClickGuiScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double amount) {
+        if (blockPickerOpen) {
+            if (blockPickerList != null && blockPickerList.contains((int) mouseX, (int) mouseY)) {
+                List<String> entries = filteredBlockPicker();
+                int maxScroll = Math.max(0, entries.size() * 18 - blockPickerList.height() + 6);
+                blockPickerScroll = Math.max(0, Math.min(blockPickerScroll - (int) (amount * 18), maxScroll));
+            }
+            return true;
+        }
         if (profilesOpen) {
             int mx = (int) mouseX;
             int my = (int) mouseY;
@@ -842,11 +1319,23 @@ public final class ClickGuiScreen extends Screen {
             }
             return true;
         }
+        // Settings panel: scroll the expanded module's setting list.
+        if (expandedModule != null) {
+            int settingsX = settingsLeft();
+            int settingsY = panelY + HEADER_HEIGHT + 10;
+            int settingsH = PANEL_HEIGHT - HEADER_HEIGHT - 20;
+            if (mouseX >= settingsX && mouseX <= settingsX + SETTINGS_WIDTH
+                    && mouseY >= settingsY + 72 && mouseY <= settingsY + settingsH - 8) {
+                settingsScrollTarget -= (float) (amount * 20.0);
+                return true;
+            }
+        }
         int listX = panelX + NAV_WIDTH + 12;
         int listY = panelY + HEADER_HEIGHT + 44;
-        int listWidth = PANEL_WIDTH - NAV_WIDTH - 24;
-        if (mouseX >= listX && mouseX <= listX + listWidth && mouseY >= listY && mouseY <= listY + PANEL_HEIGHT - HEADER_HEIGHT - 66) {
-            scroll -= (int) (amount * ROW_HEIGHT);
+        int listWidth = PANEL_WIDTH - NAV_WIDTH - (expandedModule == null ? 24 : SETTINGS_WIDTH + 36);
+        if (mouseX >= listX && mouseX <= listX + listWidth && mouseY >= listY - 6
+                && mouseY <= listY + PANEL_HEIGHT - HEADER_HEIGHT - 66) {
+            scrollTarget -= (float) (amount * 22.0);
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, amount);
@@ -854,10 +1343,36 @@ public final class ClickGuiScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (blockPickerOpen) {
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+                closeBlockPicker();
+            } else if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+                applyBlockPicker();
+            } else if (keyCode == GLFW.GLFW_KEY_BACKSPACE && !blockPickerQuery.isEmpty()) {
+                blockPickerQuery = blockPickerQuery.substring(0, blockPickerQuery.length() - 1);
+                blockPickerScroll = 0;
+            }
+            return true;
+        }
+        if (keybindsOpen) {
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+                if (globalKeybindEditing >= 0) {
+                    globalKeybindEditing = -1;
+                } else {
+                    closeKeybinds();
+                }
+            } else if (globalKeybindEditing >= 0) {
+                int key = keyCode == GLFW.GLFW_KEY_BACKSPACE || keyCode == GLFW.GLFW_KEY_DELETE ? -1 : keyCode;
+                applyGlobalKey(globalKeybindEditing, key);
+                globalKeybindEditing = -1;
+            }
+            return true;
+        }
         if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
             if (textEditing != null) { textEditing = null; return true; }
             if (profilesOpen) { profilesOpen = false; return true; }
             if (keybindListening != null) { keybindListening = null; return true; }
+            if (keybindModule != null) { keybindModule = null; return true; }
             if (colorPicker != null) { colorPicker = null; return true; }
             onClose();
             return true;
@@ -873,6 +1388,24 @@ public final class ClickGuiScreen extends Screen {
                 String value = textEditing.getValue();
                 if (!value.isEmpty()) textEditing.setValue(value.substring(0, value.length() - 1));
             }
+            return true;
+        }
+        if (keybindModule != null) {
+            Module module = keybindModule;
+            int key = keyCode == GLFW.GLFW_KEY_BACKSPACE || keyCode == GLFW.GLFW_KEY_DELETE ? -1 : keyCode;
+            module.setKeybind(key);
+            keybindModule = null;
+            if (key >= 0) {
+                Module conflict = PhantomClient.MODULES.findKeyConflict(key, module);
+                if (PhantomClient.MODULES.isReservedKey(key)) {
+                    keybindWarning = "Reserved: GUI key";
+                    keybindWarningTimer = 2.0F;
+                } else if (conflict != null) {
+                    keybindWarning = "Conflict: " + conflict.getName();
+                    keybindWarningTimer = 2.0F;
+                }
+            }
+            if (PhantomClient.config() != null) PhantomClient.config().saveSoon();
             return true;
         }
         if (keybindListening instanceof KeybindSetting keybindSetting) {
@@ -895,6 +1428,7 @@ public final class ClickGuiScreen extends Screen {
         if (searchFocused && keyCode == GLFW.GLFW_KEY_BACKSPACE && !search.isEmpty()) {
             search = search.substring(0, search.length() - 1);
             scroll = 0;
+            scrollTarget = 0;
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
@@ -902,6 +1436,14 @@ public final class ClickGuiScreen extends Screen {
 
     @Override
     public boolean charTyped(char character, int modifiers) {
+        if (blockPickerOpen) {
+            if (character >= ' ' && character != 127 && blockPickerQuery.length() < 48) {
+                blockPickerQuery += character;
+                blockPickerScroll = 0;
+            }
+            return true;
+        }
+        if (keybindsOpen) return true;
         if (profilesOpen) {
             if (character >= ' ' && character != 127 && profileName.length() < 32) profileName += character;
             return true;
@@ -910,6 +1452,7 @@ public final class ClickGuiScreen extends Screen {
             if (search.length() < 48) {
                 search += character;
                 scroll = 0;
+                scrollTarget = 0;
             }
             return true;
         }
@@ -924,7 +1467,8 @@ public final class ClickGuiScreen extends Screen {
 
     @Override
     public void onClose() {
-        saveState(new JsonObject());
+        // Panel position and overlay state are persisted by config.save() →
+        // buildProfileJson(); a throwaway saveState() here does nothing.
         if (PhantomClient.config() != null) PhantomClient.config().save();
         super.onClose();
     }
@@ -974,4 +1518,7 @@ public final class ClickGuiScreen extends Screen {
 
     /** Distinguishes the module power button from settings that share a name. */
     private record ToggleRef(Module module) {}
+
+    /** The per-module keybind ("macro") row in the settings panel. */
+    private record KeybindRef(Module module) {}
 }

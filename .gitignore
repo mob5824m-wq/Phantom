@@ -24,4 +24,7 @@ runs
 run-data
 launcher/dist
 
-repo
+repo/instances
+
+# local convenience symlink to the sandbox instances (~/.minecraft/instances)
+/instances

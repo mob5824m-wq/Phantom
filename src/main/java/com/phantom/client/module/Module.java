@@ -140,6 +140,11 @@ public abstract class Module {
         return null;
     }
 
+    /** Drops a setting registered by a superclass; used by specialised subclasses. */
+    protected final void removeSetting(String name) {
+        settings.removeIf(setting -> setting.getName().equalsIgnoreCase(name));
+    }
+
     /* ------------------------------------------------------------------ */
     /* State                                                               */
     /* ------------------------------------------------------------------ */

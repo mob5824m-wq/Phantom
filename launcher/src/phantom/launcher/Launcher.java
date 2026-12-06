@@ -10,7 +10,8 @@ import java.util.function.Consumer;
 
 /** Starts Minecraft and forwards its output to the console panel. */
 public final class Launcher {
-    private Process process;
+    /** The game process is started on the launch worker and polled from the EDT. */
+    private volatile Process process;
 
     /** Starts the game and returns immediately; output pumps run on daemon threads. */
     public Process start(MinecraftInstall.Preparation preparation, Consumer<String> stdout,

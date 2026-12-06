@@ -1,7 +1,8 @@
 @echo off
 rem Builds the installable Phantom launcher with jpackage: a self-contained application image that
-rem bundles a Java 21 runtime and the built mod jars (so no Java install is needed to run it), the
-rem Windows installer (.exe and .msi) and a portable zip of the image. Needs a JDK 21+ (not a JRE)
+rem bundles the JDK's Java runtime and the built mod jars (so no Java install is needed to run it), the
+rem Windows installer (.exe and .msi) and a portable zip of the image. Needs a JDK (not a JRE);
+rem use JDK 25+ so the installed app can launch Minecraft 26.3 (classes are compiled for Java 21).
 rem and, for .exe/.msi, WiX 3 (choco install wixtoolset --version 3.14.1); without WiX only the app
 rem image and the zip are produced. Windows equivalent of package.sh.
 rem
@@ -33,7 +34,7 @@ if not defined JDK_BIN (
   for /f "delims=" %%i in ('where javac.exe 2^>nul') do if not defined JDK_BIN set "JDK_BIN=%%~dpi"
 )
 if not defined JDK_BIN (
-  echo A JDK 21 ^(javac and jpackage^) was not found. Set JAVA_HOME and try again.
+  echo A JDK ^(javac and jpackage^) was not found. Set JAVA_HOME and try again.
   endlocal
   exit /b 1
 )

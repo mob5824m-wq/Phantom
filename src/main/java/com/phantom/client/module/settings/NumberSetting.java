@@ -36,7 +36,12 @@ public final class NumberSetting extends Setting<Double> {
     public double max() { return max; }
     public double increment() { return increment; }
     public boolean isInteger() { return integer; }
-    public float normalized() { return (float) ((getValue() - min) / (max - min)); }
+
+    /** 0..1 slider position; 0 for degenerate ranges instead of NaN. */
+    public float normalized() {
+        double span = max - min;
+        return span <= 0.0 ? 0.0F : (float) ((getValue() - min) / span);
+    }
 
     @Override public JsonElement toJson() { return new JsonPrimitive(getValue()); }
 

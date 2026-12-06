@@ -8,12 +8,11 @@ import com.phantom.client.module.Module;
 import com.phantom.client.module.settings.ModeSetting;
 import com.phantom.client.module.settings.NumberSetting;
 import com.phantom.client.util.Mc;
+import com.phantom.client.util.Targeting;
 import com.phantom.client.util.TickTimer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayDeque;
@@ -40,11 +39,19 @@ public final class AutoClicker extends Module {
     }
 
     private void onInteractionKey(InteractionInputEvent event) {
-        if (!isEnabled() || !Mc.inGame()) return;
+        if (!active() || !Mc.inGame()) return;
         boolean left = "Left".equals(button.getValue());
         if ((left && event.isAttack()) || (!left && event.isUseItem())) {
             event.setCancelled(true);
         }
+    }
+
+    /** True when the clicker owns the input: enabled and, in Hold mode, the key is down. */
+    private boolean active() {
+        if (!isEnabled()) return false;
+        if (!"Hold".equals(activation.getValue())) return true;
+        boolean left = "Left".equals(button.getValue());
+        return left ? Mc.mc().options.keyAttack.isDown() : Mc.mc().options.keyUse.isDown();
     }
 
     /** Clicks recorded within the last second, for CPS displays. */
@@ -67,16 +74,12 @@ public final class AutoClicker extends Module {
     public void onTick() {
         LocalPlayer player = Mc.player();
         if (player == null || Mc.level() == null || Mc.gameMode() == null) return;
-
-        boolean left = "Left".equals(button.getValue());
-        if ("Hold".equals(activation.getValue())) {
-            boolean down = left ? Mc.mc().options.keyAttack.isDown() : Mc.mc().options.keyUse.isDown();
-            if (!down) return;
-        }
+        if (!active()) return;
         if (!timer.tryUse((long) (1000.0 / Math.max(1.0, cps.getValue())))) return;
 
+        boolean left = "Left".equals(button.getValue());
         if (left) {
-            Entity target = crosshairTarget(player, range.getValue());
+            Entity target = Targeting.crosshairTarget(player, range.getValue(), false, Targeting::isLivingTarget);
             if (target != null) {
                 AttackEvent event = new AttackEvent(target);
                 PhantomClient.EVENTS.post(event);
@@ -90,26 +93,5 @@ public final class AutoClicker extends Module {
             Mc.gameMode().useItem(player, InteractionHand.MAIN_HAND);
         }
         registerClick();
-    }
-
-    /** Picks the closest entity whose bounding box intersects the crosshair ray. */
-    private Entity crosshairTarget(LocalPlayer player, double reach) {
-        Vec3 eye = player.getEyePosition(1.0F);
-        Vec3 end = eye.add(player.getViewVector(1.0F).scale(reach));
-        AABB area = new AABB(eye.x - reach, eye.y - reach, eye.z - reach,
-                eye.x + reach, eye.y + reach, eye.z + reach);
-        Entity best = null;
-        double bestDistance = reach;
-        for (Entity entity : Mc.level().getEntities(player, area, e ->
-                e instanceof LivingEntity living && living.isAlive() && !living.isDeadOrDying())) {
-            Optional<Vec3> hit = entity.getBoundingBox().clip(eye, end);
-            if (hit.isEmpty()) continue;
-            double distance = eye.distanceTo(hit.get());
-            if (distance < bestDistance && player.hasLineOfSight(entity)) {
-                bestDistance = distance;
-                best = entity;
-            }
-        }
-        return best;
     }
 }

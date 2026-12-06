@@ -29,7 +29,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /**
- * Builds the installable Phantom launcher with {@code jpackage} (JDK 21+): a self-contained
+ * Builds the installable Phantom launcher with {@code jpackage} (JDK 21+; bundle JDK 25+ to launch Minecraft 26.3): a self-contained
  * application image that bundles a Java runtime and the built mod jars, the platform installer(s),
  * and the portable folder - the image, a cross-platform portable jar ({@code java -jar}), the mod
  * jars beside it and {@code run.sh} / {@code run.bat}, which start whichever form is present - plus

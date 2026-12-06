@@ -25,8 +25,14 @@ dependencies {
 }
 
 sourceSets.main.java.srcDir '../src/main/java'
+// Shared resources must be a real source-set directory: loom's mixin refmap service
+// only patches mixin configs it can see there. Without this, phantom.mixins.json is
+// missing from the jar and the shared mixins (PacketEvent/MotionEvent/AttackEvent
+// bridges) never load on Fabric — silently killing Blink, NoFall, Velocity, etc.
+sourceSets.main.resources.srcDir '../src/main/resources'
 processResources {
     inputs.property 'version', project.version
     filesMatching('fabric.mod.json') { expand(version: project.version) }
-    from('../src/main/resources') { include 'phantom.mixins.json' }
+    // Loader-specific NeoForge manifest has no business in the Fabric jar.
+    exclude 'META-INF/neoforge.mods.toml'
 }

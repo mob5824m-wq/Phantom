@@ -125,6 +125,17 @@ class SettingTest {
     }
 
     @Test
+    void numberSettingNormalizedHandlesDegenerateRange() {
+        // min == max must not produce NaN for GUI sliders.
+        NumberSetting degenerate = new NumberSetting("flat", 5.0, 5.0, 5.0, 1.0, "desc");
+        assertEquals(0.0F, degenerate.normalized(), 0.0001F);
+        assertTrue(Float.isFinite(degenerate.normalized()));
+
+        NumberSetting normal = new NumberSetting("range", 2.5, 0.0, 10.0, 0.1, "desc");
+        assertEquals(0.25F, normal.normalized(), 0.0001F);
+    }
+
+    @Test
     void modeSettingRejectsInvalidValues() {
         ModeSetting original = new ModeSetting("mode", "fast", new String[]{"slow", "fast", "off"}, "desc");
         assertEquals("fast", original.getValue());

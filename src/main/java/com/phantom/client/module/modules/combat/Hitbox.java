@@ -9,6 +9,7 @@ import com.phantom.client.module.settings.ColorSetting;
 import com.phantom.client.module.settings.NumberSetting;
 import com.phantom.client.util.Mc;
 import com.phantom.client.util.Render3D;
+import com.phantom.client.util.RenderContext;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -16,23 +17,16 @@ import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4f;
 
 /** Draws slightly enlarged entity bounding boxes as a visual overlay. */
 public final class Hitbox extends Module {
-    private static Hitbox instance;
-
     private final NumberSetting expand;
     private final NumberSetting range;
     private final BooleanSetting players;
     private final BooleanSetting mobs;
     private final ColorSetting color;
 
-    private Vec3 cameraPos;
-    private Matrix4f modelView;
-    private Matrix4f projection;
-    private boolean hasMatrices;
+    private final RenderContext renderContext = new RenderContext();
 
     public Hitbox() {
         super("Hitbox", "Highlights entity hitboxes with an overlay", Category.COMBAT);
@@ -41,42 +35,32 @@ public final class Hitbox extends Module {
         players = bool("Players", true, "Show player hitboxes");
         mobs = bool("Mobs", true, "Show mob and animal hitboxes");
         color = color("Color", 0xFF52E0FF, "Box outline color");
-        instance = this;
-    }
-
-    /** Visual expansion only; nothing on the server is changed. */
-    public static double extraExpansion() {
-        return instance != null && instance.isEnabled() ? instance.expand.getValue() : 0.0;
     }
 
     @Override
-    protected void onEnable() { hasMatrices = false; }
+    protected void onEnable() { renderContext.invalidate(); }
 
     @Override
-    protected void onDisable() { hasMatrices = false; }
+    protected void onDisable() { renderContext.invalidate(); }
 
     /** Capture world matrices here; the GUI projection is only available in Render2D. */
     @Override
     public void onRender3D(Render3DEvent event, float partialTick) {
-        if (event == null || !Mc.inGame()) return;
-        if (event.modelView() == null || event.projection() == null || event.camera() == null) return;
-        Vec3 pos = event.camera().getPosition();
-        cameraPos = new Vec3(pos.x, pos.y, pos.z);
-        modelView = new Matrix4f(event.modelView());
-        projection = new Matrix4f(event.projection());
-        hasMatrices = true;
+        if (!Mc.inGame()) return;
+        renderContext.update(event);
     }
 
     @Override
     public void onRender2D(Render2DEvent event) {
-        if (!hasMatrices || event == null || !Mc.inGame()) return;
+        if (!renderContext.valid() || event == null || !Mc.inGame()) return;
         int width = event.graphics().guiWidth();
         int height = event.graphics().guiHeight();
         AABB area = AABB.ofSize(Mc.player().getEyePosition(), range.getValue() * 2.0,
                 range.getValue() * 2.0, range.getValue() * 2.0);
         for (Entity entity : Mc.level().getEntities(Mc.player(), area, this::isValidType)) {
             AABB box = Render3D.expanded(entity.getBoundingBox(), expand.getValue());
-            Render3D.drawBox(event.graphics(), box, cameraPos, modelView, projection,
+            Render3D.drawBox(event.graphics(), box, renderContext.cameraPos(),
+                    renderContext.modelView(), renderContext.projection(),
                     width, height, color.getValue(), false, 1);
         }
     }

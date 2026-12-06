@@ -14,6 +14,15 @@ public final class PlayerEsp extends Esp {
 
     public PlayerEsp() {
         super("Player ESP", "Highlights other players through walls");
+        // Drop the inherited toggles/colours that the player-only accept() ignores,
+        // so the GUI never shows controls that do nothing.
+        removeSetting("Players");
+        removeSetting("Mobs");
+        removeSetting("Items");
+        removeSetting("Self");
+        removeSetting("Player Color");
+        removeSetting("Mob Color");
+        removeSetting("Item Color");
     }
 
     @Override

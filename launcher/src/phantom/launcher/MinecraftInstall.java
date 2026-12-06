@@ -31,8 +31,6 @@ import java.util.zip.ZipInputStream;
 public final class MinecraftInstall {
     public static final String LIBRARY_BASE = "https://libraries.minecraft.net/";
     public static final String RESOURCE_BASE = "https://resources.download.minecraft.net/";
-    public static final String MANIFEST_URL =
-            "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 
     // Loader profiles use '+' (notably Fabric's "fabric-<loader>+<game>-<game>" ids).
     private static final Pattern SAFE_ID = Pattern.compile("[A-Za-z0-9._+-]+");
@@ -52,9 +50,22 @@ public final class MinecraftInstall {
 
     /** The supported vanilla versions are always shown; locally installed versions are added too. */
     public List<VersionEntry> detectVersions() {
+        return detectVersions(List.of());
+    }
+
+    /** Also lists extra version ids the user picked from the version catalog (snapshots, old releases). */
+    public List<VersionEntry> detectVersions(List<String> extraVersions) {
         Map<String, VersionEntry> byId = new LinkedHashMap<>();
-        for (String id : List.of(LauncherConfig.DEFAULT_VERSION, LauncherConfig.LEGACY_VERSION)) {
+        for (String id : LauncherConfig.SUPPORTED_VERSIONS) {
             byId.put(id, new VersionEntry(id, versionJsonPath(id), false));
+        }
+        if (extraVersions != null) {
+            for (String id : extraVersions) {
+                if (id == null || id.isBlank() || !SAFE_ID.matcher(id).matches()) {
+                    continue;
+                }
+                byId.putIfAbsent(id, new VersionEntry(id, versionJsonPath(id), false));
+            }
         }
 
         Path versions = gameDir.resolve("versions");
@@ -87,10 +98,13 @@ public final class MinecraftInstall {
         if (entry.id.equals(LauncherConfig.DEFAULT_VERSION)) {
             return 0;
         }
-        if (entry.id.equals(LauncherConfig.LEGACY_VERSION)) {
+        if (entry.id.equals(LauncherConfig.MODERN_VERSION)) {
             return 1;
         }
-        return entry.installed ? 2 : 3;
+        if (entry.id.equals(LauncherConfig.LEGACY_VERSION)) {
+            return 2;
+        }
+        return entry.installed ? 3 : 4;
     }
 
     /** Scans version folders and Mojang launcher_profiles.json for NeoForge installs. */
@@ -140,11 +154,13 @@ public final class MinecraftInstall {
      * Used by the UI to preview the active sandbox without triggering network access.
      */
     public ResolvedVersion resolveVersionLocal(String id) {
-        if (id == null || id.isBlank() || !SAFE_ID.matcher(id).matches()
-                || !Files.isRegularFile(versionJsonPath(id))) {
+        if (id == null || id.isBlank() || !SAFE_ID.matcher(id).matches()) {
             return null;
         }
         try {
+            if (findLocalVersionJson(id) == null) {
+                return null;
+            }
             return resolveVersion(id, null, new HashSet<>(), false);
         } catch (IOException | RuntimeException e) {
             return null;
@@ -170,6 +186,10 @@ public final class MinecraftInstall {
             String mainClass = Json.string(merged, "mainClass", "");
             if (mainClass.isBlank()) {
                 throw new IOException("Version " + id + " has no mainClass. The installation is incomplete.");
+            }
+            if (mainClass.contains("MinecraftApplet")) {
+                throw new IOException("Minecraft versions older than 1.6 (browser applet era) are not supported."
+                        + " Use 1.8.9 or newer.");
             }
             Map<String, Object> downloads = Json.object(merged, "downloads");
             Map<String, Object> client = Json.object(downloads, "client");
@@ -426,37 +446,54 @@ public final class MinecraftInstall {
 
     private Map<String, Object> loadVersionJson(String id, Progress progress, boolean allowDownload)
             throws IOException {
-        Path file = versionJsonPath(id);
-        if (!Files.isRegularFile(file)) {
+        Path file = findLocalVersionJson(id);
+        if (file == null) {
             if (!allowDownload) {
                 throw new IOException("Version " + id + " is not installed locally");
             }
             report(progress, 2, "Resolving version " + id + "...");
-            Path manifestFile = gameDir.resolve("versions").resolve("version_manifest_v2.json");
-            String manifestBody;
-            if (Files.isRegularFile(manifestFile)) {
-                manifestBody = Files.readString(manifestFile, StandardCharsets.UTF_8);
-            } else {
-                manifestBody = Net.get(MANIFEST_URL);
-                Files.createDirectories(manifestFile.getParent());
-                Files.writeString(manifestFile, manifestBody, StandardCharsets.UTF_8);
-            }
-            Map<String, Object> manifest = Json.object(Json.parse(manifestBody));
-            String url = "";
-            for (Object item : Json.array(manifest, "versions")) {
-                Map<String, Object> entry = tryObject(item);
-                if (id.equals(Json.string(entry, "id", ""))) {
-                    url = Json.string(entry, "url", "");
-                    break;
-                }
-            }
-            if (url.isBlank()) {
+            MinecraftVersions.Entry entry = MinecraftVersions.load(gameDir).byId(id);
+            if (entry == null || entry.url() == null || entry.url().isBlank()) {
                 throw new IOException("Version " + id + " is not in the Mojang version manifest. "
                         + "Install it with Minecraft or select an installed version.");
             }
-            Net.download(url, file, null, null, null);
+            file = versionJsonPath(id);
+            Files.createDirectories(file.getParent());
+            Net.download(entry.url(), file, entry.sha1(), null, null);
         }
         return readObject(file);
+    }
+
+    /**
+     * Locates a version JSON at the canonical {@code versions/<id>/<id>.json} path, falling back to
+     * a scan for a version folder whose JSON declares this id. Some profiles live in a folder that
+     * is not named after the version; without the fallback they could be listed but never launched.
+     */
+    private Path findLocalVersionJson(String id) throws IOException {
+        Path canonical = versionJsonPath(id);
+        if (Files.isRegularFile(canonical)) {
+            return canonical;
+        }
+        Path versions = gameDir.resolve("versions");
+        if (!Files.isDirectory(versions)) {
+            return null;
+        }
+        try (var stream = Files.list(versions)) {
+            for (Path dir : stream.filter(Files::isDirectory).sorted().toList()) {
+                Path json = dir.resolve(dir.getFileName().toString() + ".json");
+                if (!Files.isRegularFile(json)) {
+                    continue;
+                }
+                try {
+                    if (id.equals(Json.string(readObject(json), "id", ""))) {
+                        return json;
+                    }
+                } catch (IOException ignored) {
+                    // Skip unreadable candidate folders.
+                }
+            }
+        }
+        return null;
     }
 
     private Map<String, Object> merge(Map<String, Object> parent, Map<String, Object> child) throws IOException {
@@ -758,7 +795,7 @@ public final class MinecraftInstall {
         values.put("auth_session", session.accessToken);
         values.put("user_type", "msa");
         values.put("user_properties", "{}");
-        values.put("version_type", "release");
+        values.put("version_type", Json.string(version.json, "type", "release"));
         values.put("version_name", version.id);
         values.put("game_directory", runDir.toAbsolutePath().toString());
         values.put("assets_root", assetsDir.toAbsolutePath().toString());
@@ -779,6 +816,13 @@ public final class MinecraftInstall {
     private List<String> expandArguments(Object value, Map<String, String> placeholders) {
         List<String> result = new ArrayList<>();
         if (value == null) {
+            return result;
+        }
+        if (value instanceof String text) {
+            // Third-party profiles sometimes use a plain string for jvmArguments/gameArguments.
+            for (String part : splitArguments(text)) {
+                result.add(replace(part, placeholders));
+            }
             return result;
         }
         for (Object item : Json.array(value)) {
@@ -950,7 +994,8 @@ public final class MinecraftInstall {
         return false;
     }
 
-    private Path versionJsonPath(String id) {
+    /** The canonical JSON path of a version: {@code versions/<id>/<id>.json}. */
+    public Path versionJsonPath(String id) {
         return gameDir.resolve("versions").resolve(id).resolve(id + ".json");
     }
 
@@ -1093,6 +1138,8 @@ public final class MinecraftInstall {
         public final String assetId;
         /** Vanilla jar to copy into {@link #clientJar} when the profile names its version jar; null otherwise. */
         public final Path inheritedClientJar;
+        /** Java major version this version requires, from its {@code javaVersion} field or the id. */
+        public final int requiredJavaMajor;
 
         public ResolvedVersion(String id, String minecraftVersion, Map<String, Object> json, String mainClass, Path clientJar,
                                Map<String, Object> clientDownload, String assetId) {
@@ -1109,6 +1156,7 @@ public final class MinecraftInstall {
             this.clientDownload = clientDownload;
             this.assetId = assetId;
             this.inheritedClientJar = inheritedClientJar;
+            this.requiredJavaMajor = JavaRuntime.minimumMajorForVersionJson(json, id);
         }
     }
 

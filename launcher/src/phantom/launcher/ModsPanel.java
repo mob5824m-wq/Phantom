@@ -294,6 +294,7 @@ public final class ModsPanel extends JPanel {
                 }
             }
         }
+        text.append(" • Folder: ").append(gameDir == null ? "(mods)" : gameDir.resolve("mods"));
         statusLabel.setText(text.toString());
         statusLabel.setForeground(update ? new Color(0xFFD166) : UiTheme.MUTED);
     }

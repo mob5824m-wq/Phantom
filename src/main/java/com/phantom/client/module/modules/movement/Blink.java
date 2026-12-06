@@ -14,6 +14,9 @@ import java.util.List;
 
 /** Holds outbound movement packets for a delay, then releases them in order. */
 public final class Blink extends Module {
+    /** Hard cap so a minutes-long blink cannot buffer unlimited packets. */
+    private static final int MAX_QUEUE = 2048;
+
     private final NumberSetting delay = wholeNumber("Delay", 500, 50, 5000,
             "Milliseconds to hold movement packets.");
 
@@ -30,6 +33,12 @@ public final class Blink extends Module {
         if (!(packet instanceof ServerboundMovePlayerPacket)) return;
         event.setCancelled(true);
         queued.add(new Queued(packet, System.currentTimeMillis()));
+        if (queued.size() > MAX_QUEUE) {
+            // Release the oldest half immediately; the server must not fall further behind.
+            int release = queued.size() / 2;
+            for (Queued entry : queued.subList(0, release)) Mc.sendBypassed(entry.packet());
+            queued.subList(0, release).clear();
+        }
     }
 
     @Override

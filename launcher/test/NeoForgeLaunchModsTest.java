@@ -26,26 +26,26 @@ public class NeoForgeLaunchModsTest {
 
             Path instance = root.resolve("instances").resolve("1.21.1-neoforge");
             // Non-NeoForge loaders and other Minecraft versions are left untouched.
-            expect(List.of(), NeoForgeLaunchMods.prepare(instance, vanilla, jar.toString(), ignored -> { }));
-            expect(List.of(), NeoForgeLaunchMods.prepare(instance, forge, jar.toString(), ignored -> { }));
-            expect(List.of(), NeoForgeLaunchMods.prepare(instance, oldMc, jar.toString(), ignored -> { }));
+            expect(List.of(), NeoForgeLaunchMods.prepare(instance, vanilla, jar.toString(), true, ignored -> { }));
+            expect(List.of(), NeoForgeLaunchMods.prepare(instance, forge, jar.toString(), true, ignored -> { }));
+            expect(List.of(), NeoForgeLaunchMods.prepare(instance, oldMc, jar.toString(), true, ignored -> { }));
             if (Files.exists(instance.resolve("mods"))) {
                 throw new AssertionError("mods folder created for a non-NeoForge launch");
             }
 
             // NeoForge 1.21.1 auto-injects the jar into the instance mods folder.
-            expect(List.of(), NeoForgeLaunchMods.prepare(instance, neo, jar.toString(), ignored -> { }));
+            expect(List.of(), NeoForgeLaunchMods.prepare(instance, neo, jar.toString(), true, ignored -> { }));
             Path injected = instance.resolve("mods").resolve("phantom-1.0.0.jar");
             if (!Files.isRegularFile(injected)) throw new AssertionError("Phantom jar was not injected");
             if (Files.size(injected) != Files.size(jar)) throw new AssertionError("injected jar content mismatch");
 
             // Idempotent: a second launch does not duplicate the install.
-            NeoForgeLaunchMods.prepare(instance, neo, jar.toString(), ignored -> { });
+            NeoForgeLaunchMods.prepare(instance, neo, jar.toString(), true, ignored -> { });
             if (countPhantom(instance.resolve("mods")) != 1) throw new AssertionError("duplicate injection");
 
             // An explicit disable in the Mods tab is respected, not undone.
             Files.move(injected, injected.resolveSibling("phantom-1.0.0.jar.disabled"));
-            NeoForgeLaunchMods.prepare(instance, neo, jar.toString(), ignored -> { });
+            NeoForgeLaunchMods.prepare(instance, neo, jar.toString(), true, ignored -> { });
             if (Files.exists(injected)) throw new AssertionError("a disabled jar was re-enabled");
             if (countPhantom(instance.resolve("mods")) != 1) throw new AssertionError("disabled jar was duplicated");
 

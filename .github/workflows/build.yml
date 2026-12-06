@@ -38,6 +38,9 @@ jobs:
           java -cp launcher/build/classes phantom.launcher.MinecraftInstallTest
           java -cp launcher/build/classes phantom.launcher.InstancesTest
           java -cp launcher/build/classes phantom.launcher.NeoForgeLaunchModsTest
+          java -cp launcher/build/classes phantom.launcher.PhantomModsTest
+          java -cp launcher/build/classes phantom.launcher.ModernVersionTest
+          java -cp launcher/build/classes phantom.launcher.VersionCatalogTest
 
       - name: Upload mod jars
         uses: actions/upload-artifact@v4
@@ -123,8 +126,11 @@ jobs:
           java -cp launcher/build/classes phantom.launcher.MinecraftInstallTest
           java -cp launcher/build/classes phantom.launcher.InstancesTest
           java -cp launcher/build/classes phantom.launcher.NeoForgeLaunchModsTest
+          java -cp launcher/build/classes phantom.launcher.PhantomModsTest
+          java -cp launcher/build/classes phantom.launcher.ModernVersionTest
+          java -cp launcher/build/classes phantom.launcher.VersionCatalogTest
 
-  # Installable launcher: a self-contained app image (bundled Java 21 runtime plus the three mod jars
+  # Installable launcher: a self-contained app image (bundled Java 25 runtime plus the three mod jars
   # built by the jobs above), the platform installer(s) and a portable archive, built with jpackage on
   # every OS by launcher/packaging/Packager.java. The packaged image is smoke-tested (its launcher is
   # run with --version) before anything is uploaded. Tag pushes (v*) also attach the installers to a
@@ -143,7 +149,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
       - name: Collect the mod jars built above
         uses: actions/download-artifact@v4
         with:
@@ -217,5 +223,5 @@ jobs:
           files=(*.deb *.rpm *.dmg *.pkg *.exe *.msi *.tar.gz *.zip *.jar run.sh run.bat mod-jars/*.jar)
           gh release create "${GITHUB_REF_NAME}" "${files[@]}" --verify-tag \
             --title "Phantom Client ${GITHUB_REF_NAME}" \
-            --notes "Installers for the Phantom launcher (bundled Java 21 runtime and Phantom mod jars for NeoForge, Fabric and Forge). Windows: .exe (per-user) or .msi. macOS: .dmg or .pkg (unsigned: right-click > Open the first time). Linux: .deb or .rpm. Portable: unpack the .tar.gz/.zip for your OS and start run.sh (run.bat on Windows), or keep phantom-launcher-<version>.jar, mod-jars/ and run.sh/run.bat together and start run.sh/run.bat (needs Java 21+). The mod jars themselves are attached too, for other launchers." \
+            --notes "Installers for the Phantom launcher (bundled Java 25 runtime and Phantom mod jars for NeoForge, Fabric and Forge). Windows: .exe (per-user) or .msi. macOS: .dmg or .pkg (unsigned: right-click > Open the first time). Linux: .deb or .rpm. Portable: unpack the .tar.gz/.zip for your OS and start run.sh (run.bat on Windows), or keep phantom-launcher-<version>.jar, mod-jars/ and run.sh/run.bat together and start run.sh/run.bat (needs Java 21+, or Java 25+ for Minecraft 26.3). The mod jars themselves are attached too, for other launchers." \
           || gh release upload "${GITHUB_REF_NAME}" "${files[@]}" --clobber
