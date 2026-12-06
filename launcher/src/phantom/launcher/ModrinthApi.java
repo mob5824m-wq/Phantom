@@ -21,9 +21,9 @@ public final class ModrinthApi {
 
     // ─── Search ─────────────────────────────────────────────────────────────────
 
-    /** Search mods. Returns an empty list on network failure. */
+    /** Search mods. Throws on network failure so callers can show a real error. */
     public static List<SearchHit> search(String query, String gameVersion, String loader,
-                                         int limit, int offset) {
+                                         int limit, int offset) throws IOException {
         StringBuilder url = new StringBuilder(BASE).append("/search?limit=").append(limit)
                 .append("&offset=").append(offset).append("&query=").append(urlencode(query));
         // Filters use the facets parameter: [["versions:1.21.1"],["categories:fabric"]]
@@ -37,12 +37,7 @@ public final class ModrinthApi {
         if (!facetGroups.isEmpty()) {
             url.append("&facets=").append(urlencode("[" + String.join(",", facetGroups) + "]"));
         }
-        try {
-            String body = Net.get(url.toString(), Map.of("Accept", "application/json"));
-            return parseSearch(body);
-        } catch (IOException | RuntimeException e) {
-            return List.of();
-        }
+        return parseSearch(Net.get(url.toString(), Map.of("Accept", "application/json")));
     }
 
     private static List<SearchHit> parseSearch(String body) {

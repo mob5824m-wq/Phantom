@@ -39,6 +39,10 @@ public final class LauncherConfig {
     public String refreshToken = "";
     public String activeProfile = "";
     public final List<Profile> profiles = new ArrayList<>();
+    /** Version ids the user picked from the version catalog (snapshots, old releases); kept in the Version box. */
+    public final List<String> customVersions = new ArrayList<>();
+    /** customVersions is capped so a corrupted config cannot balloon the Version box. */
+    private static final int MAX_CUSTOM_VERSIONS = 128;
 
     private final Path configDir;
     private final Path configFile;
@@ -72,6 +76,14 @@ public final class LauncherConfig {
                         AuthService.DEFAULT_CLIENT_ID);
                 config.refreshToken = Json.string(root, "refreshToken", "");
                 config.activeProfile = Json.string(root, "activeProfile", "");
+                for (Object item : Json.array(root, "customVersions")) {
+                    if (item instanceof String id && !id.isBlank()
+                            && id.matches("[A-Za-z0-9._+-]+")
+                            && config.customVersions.size() < MAX_CUSTOM_VERSIONS
+                            && !config.customVersions.contains(id)) {
+                        config.customVersions.add(id);
+                    }
+                }
                 for (Object item : Json.array(root, "profiles")) {
                     try {
                         Profile profile = Profile.fromJson(Json.object(item));
@@ -83,8 +95,11 @@ public final class LauncherConfig {
                     }
                 }
             }
-        } catch (IOException | RuntimeException ignored) {
-            // A missing or malformed config simply falls back to safe defaults.
+        } catch (IOException | RuntimeException e) {
+            // A missing or malformed config falls back to safe defaults; warn so the user knows
+            // why previous settings (and which file) were not restored.
+            System.err.println("Could not read launcher settings from " + LauncherDirectories.defaultConfigDir()
+                    .resolve("launcher.json") + ": " + e.getMessage());
         }
         return config;
     }
@@ -150,6 +165,7 @@ public final class LauncherConfig {
                 ? AuthService.DEFAULT_CLIENT_ID : msClientId);
         root.put("refreshToken", redactToken ? "<redacted>" : refreshToken == null ? "" : refreshToken);
         root.put("activeProfile", activeProfile == null ? "" : activeProfile);
+        root.put("customVersions", new ArrayList<>(customVersions));
         List<Object> profileValues = new ArrayList<>();
         for (Profile profile : profiles) {
             profileValues.add(profile.toJson());
@@ -188,6 +204,15 @@ public final class LauncherConfig {
         if (name != null && name.equals(activeProfile)) {
             activeProfile = "";
         }
+    }
+
+    /** Remembers a version picked from the catalog so it stays in the Version box across restarts. */
+    public void addCustomVersion(String id) {
+        if (id == null || id.isBlank() || !id.matches("[A-Za-z0-9._+-]+")
+                || customVersions.contains(id) || customVersions.size() >= MAX_CUSTOM_VERSIONS) {
+            return;
+        }
+        customVersions.add(id);
     }
 
     private static String nonBlank(String value, String fallback) {

@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
@@ -22,6 +23,9 @@ public final class JavaRuntime {
     private static final Pattern VERSION_NUMBER = Pattern.compile("(\\d+)(?:\\.(\\d+))?");
     private static final Pattern MODERN_GAME_VERSION = Pattern.compile(
             "(?<![\\d.])2[6-9]\\.\\d+(?:\\.\\d+)?");
+    /** Weekly snapshots such as 25w46a, 26w02a or 15w31a (also inside loader profile ids). */
+    private static final Pattern WEEKLY_SNAPSHOT = Pattern.compile(
+            "(?<![\\d.])(\\d{2})w\\d{2}[a-z]", Pattern.CASE_INSENSITIVE);
     private static final int MAX_CANDIDATES = 32;
     private static final int PROBE_SECONDS = 3;
 
@@ -61,8 +65,20 @@ public final class JavaRuntime {
         } catch (IOException e) {
             return new Probe(executable, null, e.getMessage(), false);
         }
-        Matcher quoted = QUOTED_VERSION.matcher(output);
-        String version = quoted.find() ? quoted.group(1) : null;
+        // The first quoted token can come from a "Picked up _JAVA_OPTIONS" line; skip those
+        // so a JAVA_OPTIONS value such as "-Xmx512m" is never parsed as a Java version.
+        String version = null;
+        for (String line : output.split("\\R")) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith("Picked up")) {
+                continue;
+            }
+            Matcher lineQuoted = QUOTED_VERSION.matcher(trimmed);
+            if (lineQuoted.find()) {
+                version = lineQuoted.group(1);
+                break;
+            }
+        }
         String firstLine = output.lines().findFirst().orElse("").trim();
         boolean valid = supports(version, requiredMajor);
         return new Probe(executable, version, firstLine, valid);
@@ -78,7 +94,12 @@ public final class JavaRuntime {
         return detect(configured, MINIMUM_MAJOR);
     }
 
-    /** Detects a runtime satisfying {@code requiredMajor}, with the same search order as {@link #detect(String)}. */
+    /**
+     * Detects a runtime satisfying {@code requiredMajor}, with the same search order as {@link #detect(String)}.
+     * An explicitly configured runtime still wins when it is valid. Among the automatic candidates an
+     * exact major match is preferred over a newer one, so old games (e.g. 1.8.9 needing Java 8) run on a
+     * real Java 8 when one is installed instead of on the launcher's bundled modern runtime.
+     */
     public static Probe detect(String configured, int requiredMajor) {
         Set<String> candidates = new LinkedHashSet<>();
         String selected = configured == null ? "" : configured.trim();
@@ -113,21 +134,38 @@ public final class JavaRuntime {
         candidates.add(executableName());
 
         Probe invalidSelection = null;
+        Probe firstValid = null;
+        Probe exactMajor = null;
         int checked = 0;
         for (String candidate : candidates) {
             if (checked++ >= MAX_CANDIDATES) {
                 break;
             }
+            boolean isConfigured = candidate.equals(selected) && !selected.isBlank();
             Probe probe = probe(candidate, requiredMajor);
             if (probe.executable() == null) {
                 continue;
             }
             if (probe.valid()) {
-                return probe;
-            }
-            if (invalidSelection == null && candidate.equals(selected)) {
+                if (isConfigured) {
+                    return probe; // The user's explicit choice wins whenever it satisfies the game.
+                }
+                if (firstValid == null) {
+                    firstValid = probe;
+                }
+                if (exactMajor == null && majorOf(probe.version()) == requiredMajor) {
+                    exactMajor = probe;
+                    break; // Cannot do better than an exact runtime major.
+                }
+            } else if (invalidSelection == null && isConfigured) {
                 invalidSelection = probe;
             }
+        }
+        if (exactMajor != null) {
+            return exactMajor;
+        }
+        if (firstValid != null) {
+            return firstValid;
         }
         return invalidSelection == null ? Probe.missing() : invalidSelection;
     }
@@ -237,6 +275,29 @@ public final class JavaRuntime {
         if (MODERN_GAME_VERSION.matcher(minecraftVersion).find()) {
             return 25;
         }
+        // Weekly snapshots cannot be mapped from their id alone, so bracket by snapshot year:
+        // 26w.. snapshots follow the year-based releases (Java 25), 21w-25w belong to the
+        // 1.20.5+/1.21.x era (Java 21 runs them all), 17w-20w to 1.13-1.18 (Java 17 runs them),
+        // and older weekly snapshots to the 1.8-1.12 era (Java 8). The resolved version JSON's
+        // javaVersion field corrects this hint when it is available.
+        Matcher weekly = WEEKLY_SNAPSHOT.matcher(minecraftVersion);
+        if (weekly.find()) {
+            try {
+                int year = Integer.parseInt(weekly.group(1));
+                if (year >= 26) {
+                    return 25;
+                }
+                if (year >= 21) {
+                    return 21;
+                }
+                if (year >= 17) {
+                    return 17;
+                }
+                return 8;
+            } catch (NumberFormatException e) {
+                return MINIMUM_MAJOR;
+            }
+        }
         // Loader profile IDs such as "fabric-0.17.2+1.21.1-1.21.1" still contain the game version.
         Matcher gameVersion = Pattern.compile("1\\.(\\d+)(?:\\.(\\d+))?").matcher(minecraftVersion);
         if (!gameVersion.find()) {
@@ -262,6 +323,28 @@ public final class JavaRuntime {
         } catch (NumberFormatException e) {
             return MINIMUM_MAJOR;
         }
+    }
+
+    /**
+     * Java major version required by a resolved version JSON. The {@code javaVersion} field present
+     * since 1.13 is authoritative; older JSONs fall back to the id-based heuristic.
+     */
+    public static int minimumMajorForVersionJson(Map<String, Object> versionJson, String versionId) {
+        if (versionJson != null) {
+            Map<String, Object> javaVersion = Json.object(versionJson, "javaVersion");
+            if (javaVersion != null) {
+                long major = Json.longValue(javaVersion, "majorVersion", -1);
+                if (major > 0) {
+                    return (int) Math.min(Integer.MAX_VALUE, major);
+                }
+            }
+        }
+        return minimumMajorForMinecraft(versionId);
+    }
+
+    /** Major version of a Java version string such as "1.8.0_301" (8) or "21.0.5" (21); 0 when unknown. */
+    public static int majorOf(String version) {
+        return majorVersion(version);
     }
 
     /** True when a reported Java version string satisfies the requested major version. */

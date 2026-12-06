@@ -103,17 +103,18 @@ public final class ModrinthBrowser extends JPanel {
         filterRow.add(searchField, BorderLayout.CENTER);
         filterRow.add(searchButton, BorderLayout.EAST);
 
-        JPanel filtersRow = new JPanel(new BorderLayout(8, 0));
+        JPanel filtersRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 8, 0));
         filtersRow.setOpaque(false);
         JLabel vl = new JLabel("Version:");
         vl.setForeground(UiTheme.MUTED);
         JLabel ll = new JLabel("Loader:");
         ll.setForeground(UiTheme.MUTED);
-        filtersRow.add(vl, BorderLayout.WEST);
-        filtersRow.add(versionCombo, BorderLayout.WEST);
-        filtersRow.add(Box.createHorizontalStrut(12), BorderLayout.AFTER_LINE_ENDS);
-        filtersRow.add(ll, BorderLayout.WEST);
-        filtersRow.add(loaderCombo, BorderLayout.WEST);
+        // FlowLayout: BorderLayout allows only one component per region, which used to hide both labels.
+        filtersRow.add(vl);
+        filtersRow.add(versionCombo);
+        filtersRow.add(Box.createHorizontalStrut(12));
+        filtersRow.add(ll);
+        filtersRow.add(loaderCombo);
 
         JPanel searchPanel = new JPanel(new BorderLayout(6, 6));
         searchPanel.setOpaque(false);
@@ -277,7 +278,7 @@ public final class ModrinthBrowser extends JPanel {
         statusLabel.setText("Searching Modrinth for \"" + query + "\"…");
         searchWorker = new SwingWorker<>() {
             @Override
-            protected List<ModrinthApi.SearchHit> doInBackground() {
+            protected List<ModrinthApi.SearchHit> doInBackground() throws Exception {
                 return ModrinthApi.search(query, gameVersion, loader, 40, 0);
             }
 
@@ -336,7 +337,10 @@ public final class ModrinthBrowser extends JPanel {
                             detailBody.setText("<html><body><p style='color:#888'>No additional description.</p></body></html>");
                         } else {
                             String cleaned = body
-                                    .replace(" href=\"", " target=\"_blank\" href=\"https://modrinth.com")
+                                    // Only relative URLs are rebased; absolute links (github.com, ...)
+                                    // must keep their target and protocol-relative "//host" needs https.
+                                    .replace(" href=\"//", " href=\"https://")
+                                    .replace(" href=\"/", " target=\"_blank\" href=\"https://modrinth.com/")
                                     .replace("src=\"//", "src=\"https://")
                                     .replace("src=\"/", "src=\"https://modrinth.com/");
                             detailBody.setText("<html><body style='background:#1e1e2e;color:#c0c0c0;padding:8px'>" + cleaned + "</body></html>");

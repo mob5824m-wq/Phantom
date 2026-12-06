@@ -89,10 +89,12 @@ final class NeoForgeLaunchMods {
             return null;
         }
         try (var files = Files.list(modsDir)) {
+            // Sorted so that with several Phantom jars present, the newest name wins deterministically.
             return files.filter(path -> path.getFileName().toString().toLowerCase(Locale.ROOT)
                             .matches(".*\\.jar"))
                     .filter(NeoForgeLaunchMods::isPhantom)
-                    .findFirst()
+                    .sorted(Comparator.comparing(path -> path.getFileName().toString()))
+                    .reduce((first, second) -> second)
                     .orElse(null);
         } catch (IOException ignored) {
             return null;
@@ -143,13 +145,6 @@ final class NeoForgeLaunchMods {
         } catch (IOException e) {
             return false;
         }
-    }
-
-    /** Extracts the version token from a Phantom jar filename (e.g. phantom-1.2.3.jar → 1.2.3). */
-    private static String versionOf(Path jar) {
-        if (jar == null) return "";
-        String name = jar.getFileName().toString();
-        return name.replaceAll("(?i)^phantom-|\\.jar$", "");
     }
 
     /** Returns a lowercase hex checksum of a file's bytes, or null if the file cannot be read. */

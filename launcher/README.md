@@ -1,13 +1,16 @@
 # Phantom Client Launcher
 
 A standalone, dependency-free Java 21 Swing launcher (a Java 25 runtime is recommended to launch
-**Minecraft 26.3**) for Minecraft **1.21.1**, **26.3** and **1.8.9** with Fabric, NeoForge and
-Forge. It is separate from the mod source; on 1.21.1 it **auto-injects** the built Phantom Client
-jar into the active sandbox at launch. It runs on Windows, macOS, Linux and Debian; the installers
-bundle a Java 25 runtime and the Phantom mod jars, so nothing else needs to be installed.
+**Minecraft 26.3**) for every Minecraft release from **1.8.9 to the latest** — including **all
+snapshots** (weekly snapshots, pre-releases and RCs) — with Fabric, NeoForge and Forge. The default
+Version box lists 1.21.1, 26.3 and 1.8.9; **All versions…** opens a searchable catalog of every
+release from 1.8.9 up plus every snapshot, fetched from Mojang's official version manifest. It is
+separate from the mod source; on 1.21.1 it **auto-injects** the built Phantom Client jar into the
+active sandbox at launch. It runs on Windows, macOS, Linux and Debian; the installers bundle a
+Java 25 runtime and the Phantom mod jars, so nothing else needs to be installed.
 
-Phantom Client itself targets **1.21.1**; on 26.3 and 1.8.9 the launcher runs vanilla or other
-mods **without** injecting Phantom.
+Phantom Client itself targets **1.21.1**; on every other version (26.3, 1.8.9, snapshots, …) the
+launcher runs vanilla or other mods **without** injecting Phantom.
 
 Every Minecraft version and mod loader runs in its own **sandbox instance**, and Phantom is
 **auto-injected** on 1.21.1 for NeoForge, Fabric and Forge — no manual **Install / Update**
@@ -147,14 +150,20 @@ Pillow).
    Windows, `~/Library/Application Support/minecraft` on macOS, and `~/.minecraft` on Linux/Debian.
    Use **Browse…** on the Launch tab to override it.
 2. Pick the installed version. `1.21.1` is always available and is downloaded from Mojang on
-   first launch. Installed `versions/<id>/<id>.json` entries, including NeoForge installs, are
-   detected automatically; `launcher_profiles.json` is also scanned for NeoForge profiles.
+   first launch. **All versions…** opens the version catalog: every release from **1.8.9** up plus
+   every snapshot (searchable, filterable by releases/snapshots/pre-releases). Chosen versions are
+   remembered in the Version box. Versions are downloaded from Mojang on first launch; installed
+   `versions/<id>/<id>.json` entries, including NeoForge installs, are detected automatically;
+   `launcher_profiles.json` is also scanned for NeoForge profiles.
 3. Open **Account** and sign in with Microsoft (see below).
 4. Allocate RAM (default 4 GB) and optionally edit extra JVM arguments. The slider is capped at
    1 GB…min(16 GB, physical RAM − 1 GB), and values above 8 GB show a warning before launch.
 5. Check the **Java runtime** row: a compatible Java is detected from a configured path, `JAVA_HOME`,
    `PATH`, then common JDK folders. Use **Find Java…** to select a different executable. The minimum
-   depends on the version: **26.3 needs Java 25+**, **1.21.1 needs Java 21+**, **1.8.9 needs Java 8+**.
+   comes from the version's own `javaVersion` metadata when installed, otherwise from the version id:
+   **26.x needs Java 25+**, **1.20.5+ needs 21+**, **1.18+ needs 17+**, **1.17 needs 16+**, older
+   versions need **8+**. When several runtimes are installed, an exact matching major is preferred
+   (so 1.8.9 runs on a real Java 8 rather than the bundled modern runtime when one is available).
 6. Press **Launch Minecraft**. The preparation progress bar covers version JSON, client jar,
    libraries, natives and assets. Verified files are reused on later launches. The chosen Java
    executable is used for the game process; a missing/too-old runtime produces a launch warning.

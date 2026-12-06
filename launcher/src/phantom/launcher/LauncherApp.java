@@ -4,10 +4,12 @@ import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.DefaultListCellRenderer;
+import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JComboBox;
+import javax.swing.JDialog;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -20,6 +22,7 @@ import javax.swing.JSlider;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import javax.swing.event.ChangeEvent;
@@ -27,12 +30,14 @@ import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.Dialog;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.Toolkit;
+import java.awt.Window;
 import java.awt.datatransfer.StringSelection;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
@@ -58,12 +63,14 @@ public final class LauncherApp extends JFrame {
             Troubleshooting:
             • Sign in with Microsoft in the Account tab; a browser device-code page is used, never a password form.
             • Choose the same Minecraft directory that contains versions/, assets/ and mods/.
-            • Supported vanilla versions: 1.21.1, 26.3 and 1.8.9; installed loader profiles appear automatically.
+            • Supported vanilla versions: every release from 1.8.9 to the latest (including 26.3) plus
+            snapshots — use "All versions…" to browse them; installed loader profiles appear automatically.
             • Enable a mod loader and "Auto-install on launch" to install Fabric, NeoForge or Forge for the selected version.
-            • NeoForge does not support 1.8.9; use Fabric or Forge for that version.
+            • NeoForge supports 1.20+ and 26.x; use Fabric or Forge for older versions.
             • Allocate 4–8 GB RAM for modded Minecraft and close other heavy applications.
-            • Java is detected from JAVA_HOME/PATH and common JDK folders; 26.3 needs Java 25+, 1.21.1 needs Java 21+, 1.8.9 needs Java 8+.
-            • Phantom Client itself targets 1.21.1; 26.3 and 1.8.9 launch without the hacked client.
+            • Java is detected from JAVA_HOME/PATH and common JDK folders; 26.x needs Java 25+, 1.20.5+ needs 21+,
+            1.18+ needs 17+, 1.17 needs 16+, older versions need 8+. An exact matching runtime is preferred when installed.
+            • Phantom Client itself targets 1.21.1; other versions launch without the hacked client.
             • The Mods tab lists jars/zips, including .disabled files, and can toggle them.
             • If a download fails, check the network and press Launch again; verified files are reused.
             • If the game crashes, use Logs -> Copy Diagnostics (the refresh token is redacted).
@@ -79,6 +86,9 @@ public final class LauncherApp extends JFrame {
 
     private volatile AuthResult session;
     private volatile JavaRuntime.Probe javaProbe = JavaRuntime.Probe.missing();
+    /** The requirement and configured path {@link #javaProbe} was probed for, so launches can reuse it. */
+    private volatile int probedRequiredJava = -1;
+    private volatile String probedJavaPath;
     private MinecraftInstall install;
     private ModManager modManager;
     private ModLoaderInstaller loaderInstaller;
@@ -473,10 +483,12 @@ public final class LauncherApp extends JFrame {
         javaStatusLabel = UiTheme.mutedLabel("Checking Java runtime…");
         JButton findJavaButton = UiTheme.secondaryButton("Find Java…");
         findJavaButton.addActionListener(e -> chooseJava());
+        JButton allVersionsButton = UiTheme.secondaryButton("All versions…");
+        allVersionsButton.addActionListener(e -> openVersionBrowser());
 
         JPanel settingsGrid = new JPanel(new GridBagLayout());
         settingsGrid.setOpaque(false);
-        addRow(settingsGrid, 0, "Version", versionCombo);
+        addRow(settingsGrid, 0, "Version", withButton(versionCombo, allVersionsButton));
         addRow(settingsGrid, 1, "Minecraft directory", withButton(gameDirField, browseGameDir));
         addRow(settingsGrid, 2, "RAM", withLabel(ramSlider, ramLabel));
         addRow(settingsGrid, 3, "Java runtime", withButton(javaStatusLabel, findJavaButton));
@@ -887,7 +899,8 @@ public final class LauncherApp extends JFrame {
         versionWorker = new SwingWorker<InstallScan, Void>() {
             @Override
             protected InstallScan doInBackground() {
-                List<MinecraftInstall.VersionEntry> entries = currentInstall.detectVersions();
+                List<MinecraftInstall.VersionEntry> entries =
+                        currentInstall.detectVersions(List.copyOf(config.customVersions));
                 MinecraftInstall.NeoForgeInfo neoForge = currentInstall.detectNeoForge();
                 return new InstallScan(entries, neoForge);
             }
@@ -930,6 +943,182 @@ public final class LauncherApp extends JFrame {
         if (versionPreflight != null) {
             UiTheme.updateChip(versionPreflight, text, color);
         }
+    }
+
+    private SwingWorker<?, ?> versionCatalogWorker;
+
+    /**
+     * Opens a searchable catalog of every launchable Minecraft version: releases from 1.8.9 up plus
+     * snapshots (including pre-releases and RCs). Versions chosen here are remembered and stay in
+     * the Version box across restarts.
+     */
+    private void openVersionBrowser() {
+        Window owner = SwingUtilities.getWindowAncestor(this);
+        JDialog dialog = new JDialog(owner, "Choose a Minecraft version", Dialog.ModalityType.APPLICATION_MODAL);
+        JPanel content = new JPanel(new BorderLayout(10, 10));
+        content.setBackground(UiTheme.BG);
+        content.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+
+        JPanel filterRow = new JPanel(new BorderLayout(8, 8));
+        filterRow.setOpaque(false);
+        JTextField searchField = new JTextField();
+        searchField.setToolTipText("Filter by version id, e.g. 25w46a or 1.20");
+        JComboBox<MinecraftVersions.Kind> kindCombo = new JComboBox<>(MinecraftVersions.Kind.values());
+        kindCombo.setBackground(UiTheme.PANEL);
+        kindCombo.setForeground(UiTheme.TEXT);
+        filterRow.add(searchField, BorderLayout.CENTER);
+        filterRow.add(kindCombo, BorderLayout.EAST);
+        content.add(filterRow, BorderLayout.NORTH);
+
+        DefaultListModel<MinecraftVersions.Entry> model = new DefaultListModel<>();
+        JList<MinecraftVersions.Entry> list = new JList<>(model);
+        list.setBackground(UiTheme.PANEL);
+        list.setForeground(UiTheme.TEXT);
+        list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        list.setCellRenderer(new DefaultListCellRenderer() {
+            @Override
+            public java.awt.Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                                   boolean selected, boolean focused) {
+                super.getListCellRendererComponent(list, value, index, selected, focused);
+                if (value instanceof MinecraftVersions.Entry entry) {
+                    String date = entry.releaseTime() == null ? ""
+                            : " • " + entry.releaseTime().toString().substring(0, 10);
+                    setText("<html><b>" + html(entry.id()) + "</b>  <span style='color:#8ea0b5'>"
+                            + html(entry.typeLabel()) + date + "</span></html>");
+                }
+                return this;
+            }
+        });
+        JScrollPane scroll = new JScrollPane(list);
+        scroll.getVerticalScrollBar().setUnitIncrement(16);
+        content.add(scroll, BorderLayout.CENTER);
+
+        JLabel status = UiTheme.mutedLabel("Loading the Minecraft version catalog…");
+        JButton selectButton = UiTheme.button("Select");
+        JButton cancelButton = UiTheme.secondaryButton("Cancel");
+        selectButton.setEnabled(false);
+        JPanel bottom = new JPanel(new BorderLayout(8, 8));
+        bottom.setOpaque(false);
+        bottom.add(status, BorderLayout.CENTER);
+        JPanel buttons = new JPanel(new GridLayout(1, 2, 8, 8));
+        buttons.setOpaque(false);
+        buttons.add(cancelButton);
+        buttons.add(selectButton);
+        bottom.add(buttons, BorderLayout.EAST);
+        content.add(bottom, BorderLayout.SOUTH);
+
+        Runnable applyFilter = () -> {
+            String query = searchField.getText().trim().toLowerCase(java.util.Locale.ROOT);
+            Object kindValue = kindCombo.getSelectedItem();
+            MinecraftVersions.Kind kind = kindValue instanceof MinecraftVersions.Kind k
+                    ? k : MinecraftVersions.Kind.ALL;
+            model.clear();
+            for (MinecraftVersions.Entry entry : catalogEntries) {
+                if (entry.isSupported() && kind.matches(entry)
+                        && (query.isEmpty() || entry.id().toLowerCase(java.util.Locale.ROOT).contains(query))) {
+                    model.addElement(entry);
+                }
+            }
+            status.setText(model.size() + " versions");
+        };
+        searchField.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            @Override
+            public void insertUpdate(javax.swing.event.DocumentEvent e) {
+                applyFilter.run();
+            }
+
+            @Override
+            public void removeUpdate(javax.swing.event.DocumentEvent e) {
+                applyFilter.run();
+            }
+
+            @Override
+            public void changedUpdate(javax.swing.event.DocumentEvent e) {
+                applyFilter.run();
+            }
+        });
+        kindCombo.addActionListener(e -> applyFilter.run());
+        list.addListSelectionListener(e -> selectButton.setEnabled(list.getSelectedValue() != null));
+        Runnable confirm = () -> {
+            MinecraftVersions.Entry entry = list.getSelectedValue();
+            if (entry != null) {
+                selectCatalogVersion(entry);
+            }
+            dialog.dispose();
+        };
+        selectButton.addActionListener(e -> confirm.run());
+        list.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseClicked(java.awt.event.MouseEvent e) {
+                if (e.getClickCount() == 2 && list.getSelectedValue() != null) {
+                    confirm.run();
+                }
+            }
+        });
+        cancelButton.addActionListener(e -> dialog.dispose());
+        dialog.addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowClosed(java.awt.event.WindowEvent e) {
+                if (versionCatalogWorker != null && !versionCatalogWorker.isDone()) {
+                    versionCatalogWorker.cancel(true);
+                }
+            }
+        });
+
+        dialog.setContentPane(content);
+        dialog.setSize(560, 620);
+        dialog.setLocationRelativeTo(owner);
+        // Start the fetch before the (modal) dialog blocks; the worker fills the list while open.
+        versionCatalogWorker = new SwingWorker<MinecraftVersions.Catalog, Void>() {
+            @Override
+            protected MinecraftVersions.Catalog doInBackground() throws IOException {
+                return MinecraftVersions.load(config.gameDirPath());
+            }
+
+            @Override
+            protected void done() {
+                if (isCancelled()) {
+                    return;
+                }
+                try {
+                    catalogEntries = get().select(MinecraftVersions.Kind.ALL);
+                } catch (Exception e) {
+                    Throwable cause = e.getCause() == null ? e : e.getCause();
+                    status.setText("Could not load the version catalog: " + cause.getMessage());
+                    return;
+                }
+                applyFilter.run();
+                // Pre-select the version currently chosen, so the dialog opens where the user is.
+                for (int i = 0; i < model.size(); i++) {
+                    if (model.get(i).id().equals(config.selectedVersion)) {
+                        list.setSelectedIndex(i);
+                        list.ensureIndexIsVisible(i);
+                        break;
+                    }
+                }
+            }
+        };
+        versionCatalogWorker.execute();
+        dialog.setVisible(true);
+    }
+
+    /** Entries currently loaded in the version catalog dialog; empty until it loaded. */
+    private List<MinecraftVersions.Entry> catalogEntries = List.of();
+
+    /** Adds a catalog version to the Version box (and the persisted custom list), then selects it. */
+    private void selectCatalogVersion(MinecraftVersions.Entry entry) {
+        config.addCustomVersion(entry.id());
+        config.save();
+        for (int i = 0; i < versionCombo.getItemCount(); i++) {
+            if (versionCombo.getItemAt(i).id.equals(entry.id())) {
+                versionCombo.setSelectedIndex(i);
+                return;
+            }
+        }
+        MinecraftInstall.VersionEntry added = new MinecraftInstall.VersionEntry(entry.id(),
+                install.versionJsonPath(entry.id()), false);
+        versionCombo.addItem(added);
+        versionCombo.setSelectedItem(added);
     }
 
     private void updatePreflight() {
@@ -989,32 +1178,12 @@ public final class LauncherApp extends JFrame {
         }
         UiTheme.updateChip(loaderPreflight, loaderInstallText, loaderInstallColor);
 
-        // Warn when the selected loader does not support the selected version.
-        String minecraftVersionForLoader = selected == null ? config.selectedVersion : selected.id;
+        // Warn when the selected loader does not support the selected version. The check queries the
+        // loader metadata servers, so it runs in the background instead of freezing the EDT; the chip
+        // updates when it returns. The base Minecraft version is checked, not a loader profile id.
+        String minecraftVersionForLoader = selected == null ? config.selectedVersion : minecraftVersionOf(selected.id);
         ModLoaderInstaller.Type compatLoaderType = ModLoaderInstaller.Type.parse(config.modLoader);
-        boolean compatOk = true;
-        String compatMessage = "";
-        if (compatLoaderType != ModLoaderInstaller.Type.NONE && minecraftVersionForLoader != null) {
-            try {
-                List<String> compat = loaderInstaller.installedVersions(compatLoaderType, minecraftVersionForLoader);
-                if (compat.isEmpty()) {
-                    // No installed profile — try the available-versions query to trigger the
-                    // "does not support" exception for clearly incompatible pairs (e.g. 1.8.9 + NeoForge).
-                    loaderInstaller.availableVersions(compatLoaderType, minecraftVersionForLoader);
-                }
-            } catch (IOException e) {
-                compatOk = false;
-                compatMessage = e.getMessage();
-            }
-        }
-        if (!compatOk) {
-            loaderCompatPreflight.setVisible(true);
-            UiTheme.updateChip(loaderCompatPreflight,
-                    compatMessage.isEmpty() ? "Incompatible version + loader" : compatMessage,
-                    UiTheme.DANGER_HOVER);
-        } else {
-            loaderCompatPreflight.setVisible(false);
-        }
+        refreshLoaderCompatAsync(compatLoaderType, minecraftVersionForLoader);
 
         if (hacksPreflight != null) {
             String phantomMinecraft = selected == null ? config.selectedVersion : minecraftVersionOf(selected.id);
@@ -1042,10 +1211,72 @@ public final class LauncherApp extends JFrame {
         refreshInstanceTargets();
     }
 
+    private SwingWorker<?, ?> loaderCompatWorker;
+
+    /**
+     * Checks loader/version compatibility in the background and updates the preflight chip.
+     * Reports the loader's own "does not support" message for clearly incompatible pairs
+     * (e.g. NeoForge + 1.8.9); hides the chip when the pair is supported or unknown.
+     */
+    private void refreshLoaderCompatAsync(ModLoaderInstaller.Type loaderType, String minecraftVersion) {
+        if (loaderCompatWorker != null && !loaderCompatWorker.isDone()) {
+            loaderCompatWorker.cancel(true);
+        }
+        if (loaderType == ModLoaderInstaller.Type.NONE || minecraftVersion == null || loaderInstaller == null) {
+            loaderCompatPreflight.setVisible(false);
+            return;
+        }
+        loaderCompatPreflight.setVisible(true);
+        UiTheme.updateChip(loaderCompatPreflight,
+                "Checking " + loaderType.display() + " support…", UiTheme.MUTED);
+        loaderCompatWorker = new SwingWorker<String, Void>() {
+            @Override
+            protected String doInBackground() {
+                try {
+                    List<String> compat = loaderInstaller.installedVersions(loaderType, minecraftVersion);
+                    if (compat.isEmpty()) {
+                        // No installed profile — query the available versions to trigger the
+                        // "does not support" exception for clearly incompatible pairs.
+                        loaderInstaller.availableVersions(loaderType, minecraftVersion);
+                    }
+                    return null;
+                } catch (IOException e) {
+                    return e.getMessage() == null || e.getMessage().isBlank()
+                            ? "Incompatible version + loader" : e.getMessage();
+                } catch (RuntimeException e) {
+                    return "Incompatible version + loader";
+                }
+            }
+
+            @Override
+            protected void done() {
+                String message;
+                try {
+                    message = get();
+                } catch (Exception cancelledOrFailed) {
+                    return; // Superseded by a newer check or shutting down.
+                }
+                if (message == null) {
+                    loaderCompatPreflight.setVisible(false);
+                } else {
+                    loaderCompatPreflight.setVisible(true);
+                    UiTheme.updateChip(loaderCompatPreflight, message, UiTheme.DANGER_HOVER);
+                }
+            }
+        };
+        loaderCompatWorker.execute();
+    }
+
     private int requiredJavaMajor() {
         MinecraftInstall.VersionEntry selected = selectedVersion();
-        return JavaRuntime.minimumMajorForMinecraft(
-                selected == null ? config.selectedVersion : selected.id);
+        String id = selected == null ? config.selectedVersion : selected.id;
+        // A locally installed profile knows its requirement exactly (javaVersion in the merged
+        // JSON); the id heuristic is only the fallback for versions that are not installed yet.
+        MinecraftInstall.ResolvedVersion resolved = install == null ? null : install.resolveVersionLocal(id);
+        if (resolved != null && resolved.requiredJavaMajor > 0) {
+            return resolved.requiredJavaMajor;
+        }
+        return JavaRuntime.minimumMajorForMinecraft(id);
     }
 
     private void refreshProfiles() {
@@ -1074,7 +1305,9 @@ public final class LauncherApp extends JFrame {
         MinecraftInstall.VersionEntry selected = selectedVersion();
         String id = selected == null ? config.selectedVersion : selected.id;
         ModLoaderInstaller.Type loaderType = ModLoaderInstaller.Type.parse(config.modLoader);
-        String family = loaderType == ModLoaderInstaller.Type.NONE
+        // A plain version only gains a loader when auto-install is on (that is when the install
+        // runs at launch); otherwise the actual launch stays vanilla, so predict the same here.
+        String family = loaderType == ModLoaderInstaller.Type.NONE || !config.autoInstallLoader
                 ? Instances.VANILLA : loaderType.name().toLowerCase(java.util.Locale.ROOT);
         String minecraftVersion = Instances.vanillaVersion(id);
         MinecraftInstall.ResolvedVersion resolved = install == null ? null : install.resolveVersionLocal(id);
@@ -1180,16 +1413,17 @@ public final class LauncherApp extends JFrame {
     }
 
     private void refreshJavaStatus() {
+        int requiredMajor = requiredJavaMajor();
         new SwingWorker<JavaRuntime.Probe, Void>() {
             @Override
             protected JavaRuntime.Probe doInBackground() {
-                return JavaRuntime.detect(config.javaPath, requiredJavaMajor());
+                return JavaRuntime.detect(config.javaPath, requiredMajor);
             }
 
             @Override
             protected void done() {
                 try {
-                    javaProbe = get();
+                    noteJavaProbe(get(), requiredMajor);
                 } catch (Exception e) {
                     javaProbe = JavaRuntime.Probe.missing();
                 }
@@ -1197,6 +1431,13 @@ public final class LauncherApp extends JFrame {
                 updatePreflight();
             }
         }.execute();
+    }
+
+    /** Records which requirement and configured path a probe was computed for. */
+    private void noteJavaProbe(JavaRuntime.Probe probe, int requiredMajor) {
+        javaProbe = probe;
+        probedRequiredJava = requiredMajor;
+        probedJavaPath = config.javaPath;
     }
 
     private void updateJavaLabel() {
@@ -1248,7 +1489,7 @@ public final class LauncherApp extends JFrame {
         }
         config.javaPath = chosen.toString();
         config.save();
-        javaProbe = probe;
+        noteJavaProbe(probe, required);
         updateJavaLabel();
         updatePreflight();
         setStatus("Java runtime set: " + probe.display(required), ok ? UiTheme.SUCCESS : UiTheme.DANGER_HOVER);
@@ -1429,8 +1670,18 @@ public final class LauncherApp extends JFrame {
         config.selectedVersion = selected.id;
         config.save();
 
-        int requiredJava = JavaRuntime.minimumMajorForMinecraft(selected.id);
-        JavaRuntime.Probe probe = JavaRuntime.detect(config.javaPath, requiredJava);
+        int requiredJava = requiredJavaMajor();
+        JavaRuntime.Probe probe = javaProbe;
+        boolean probeReusable = probe.executable() != null
+                && JavaRuntime.supports(probe.version(), requiredJava)
+                && requiredJava == probedRequiredJava
+                && java.util.Objects.equals(config.javaPath, probedJavaPath);
+        if (!probeReusable) {
+            // Re-probe synchronously only when the cached probe does not already cover this
+            // requirement; probing every candidate on the EDT can otherwise freeze the UI.
+            probe = JavaRuntime.detect(config.javaPath, requiredJava);
+            noteJavaProbe(probe, requiredJava);
+        }
         javaProbe = probe;
         updateJavaLabel();
         updatePreflight();
@@ -1471,7 +1722,7 @@ public final class LauncherApp extends JFrame {
             return;
         }
 
-        String launchJava = probe.executable();
+        AtomicReference<String> launchJavaRef = new AtomicReference<>(probe.executable());
         launchButton.setEnabled(false);
         stopButton.setEnabled(true);
         launchState = LaunchState.PREPARING;
@@ -1512,7 +1763,7 @@ public final class LauncherApp extends JFrame {
                         publish(new LaunchProgress(1, "Loader", "Preparing " + loaderType.display()));
                         ModLoaderInstaller.Result loaderResult = loaderInstaller.ensureInstalled(
                                 loaderType, install.resolveVersion(selected.id, progress).minecraftVersion,
-                                requestedLoaderVersion, progress, cancelled, launchJava);
+                                requestedLoaderVersion, progress, cancelled, launchJavaRef.get());
                         launchVersion.set(loaderResult.versionId());
                         config.selectedVersion = loaderResult.versionId();
                         config.save();
@@ -1522,6 +1773,22 @@ public final class LauncherApp extends JFrame {
                         });
                     }
                     MinecraftInstall.ResolvedVersion resolved = install.resolveVersion(launchVersion.get(), progress);
+                    // The version JSON's javaVersion field is authoritative; the id heuristic is only
+                    // a pre-resolution hint (weekly snapshot ids cannot be mapped from their name).
+                    int needed = resolved.requiredJavaMajor;
+                    if (needed > requiredJava) {
+                        JavaRuntime.Probe better = JavaRuntime.detect(config.javaPath, needed);
+                        if (JavaRuntime.supports(better.version(), needed)) {
+                            launchJavaRef.set(better.executable());
+                            SwingUtilities.invokeLater(() -> noteJavaProbe(better, needed));
+                            console.appendSystem(resolved.id + " needs Java " + needed
+                                    + "+; switching to " + better.display(needed));
+                        } else {
+                            throw new IOException("Minecraft " + resolved.id + " needs Java " + needed
+                                    + "+ but no suitable runtime was found (set one in Settings):\n"
+                                    + better.display(needed));
+                        }
+                    }
                     if (usable == null || usable.isExpired()) {
                         usable = authFuture.get();
                         session = usable;
@@ -1561,7 +1828,7 @@ public final class LauncherApp extends JFrame {
                             configuredModJar, injectHacks, console::appendSystem);
                     NeoForgeLaunchMods.prepare(instanceDir, resolved, configuredModJar, injectHacks, console::appendSystem);
                     MinecraftInstall.Preparation preparation = install.prepare(
-                            resolved, usable, launchRam, extraJvm, progress, cancelled, launchJava, modArguments,
+                            resolved, usable, launchRam, extraJvm, progress, cancelled, launchJavaRef.get(), modArguments,
                             launchMods, instanceDir);
                     throwIfCancelled(cancelled);
                     launchState = LaunchState.STARTING;

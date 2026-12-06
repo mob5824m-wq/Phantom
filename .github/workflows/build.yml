@@ -40,6 +40,7 @@ jobs:
           java -cp launcher/build/classes phantom.launcher.NeoForgeLaunchModsTest
           java -cp launcher/build/classes phantom.launcher.PhantomModsTest
           java -cp launcher/build/classes phantom.launcher.ModernVersionTest
+          java -cp launcher/build/classes phantom.launcher.VersionCatalogTest
 
       - name: Upload mod jars
         uses: actions/upload-artifact@v4
@@ -127,6 +128,7 @@ jobs:
           java -cp launcher/build/classes phantom.launcher.NeoForgeLaunchModsTest
           java -cp launcher/build/classes phantom.launcher.PhantomModsTest
           java -cp launcher/build/classes phantom.launcher.ModernVersionTest
+          java -cp launcher/build/classes phantom.launcher.VersionCatalogTest
 
   # Installable launcher: a self-contained app image (bundled Java 25 runtime plus the three mod jars
   # built by the jobs above), the platform installer(s) and a portable archive, built with jpackage on

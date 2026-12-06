@@ -121,6 +121,20 @@ public final class Instances {
             return "unknown";
         }
         String cleaned = UNSAFE.matcher(value.trim()).replaceAll("_");
+        // Windows reserves device names even with extensions (CON, NUL, CON.txt, ...).
+        String stem = cleaned.contains(".") ? cleaned.substring(0, cleaned.indexOf('.'))
+                : cleaned;
+        if (RESERVED_WINDOWS_NAMES.contains(stem.toUpperCase(Locale.ROOT))) {
+            cleaned = "_" + cleaned;
+        }
+        while (cleaned.endsWith(".") || cleaned.endsWith(" ")) {
+            cleaned = cleaned.substring(0, cleaned.length() - 1); // Windows strips these silently.
+        }
         return cleaned.isBlank() ? "unknown" : cleaned;
     }
+
+    private static final List<String> RESERVED_WINDOWS_NAMES = List.of(
+            "CON", "PRN", "AUX", "NUL",
+            "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+            "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9");
 }
