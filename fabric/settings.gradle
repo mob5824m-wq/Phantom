@@ -11,4 +11,11 @@ pluginManagement {
         id 'fabric-loom' version loomVersion
     }
 }
+
+// Toolchain auto-provisioning: 26.x builds compile with a Java 25 toolchain while Gradle itself
+// runs on the JDK from JAVA_HOME (21 on CI), so the resolver must be able to fetch JDK 25.
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
 rootProject.name = 'phantom-fabric'

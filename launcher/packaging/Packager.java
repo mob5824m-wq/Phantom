@@ -496,7 +496,7 @@ public final class Packager {
                 "--name", name,
                 "--app-version", version,
                 "--vendor", "Phantom Client",
-                "--description", "Phantom Client launcher: Minecraft 1.21.1 with NeoForge, Fabric or Forge and the Phantom mod",
+                "--description", "Phantom Client launcher: Minecraft 1.21-1.21.11 and 26.1-26.3 with NeoForge, Fabric or Forge and the Phantom mod",
                 "--input", input.toString(),
                 "--main-jar", LAUNCHER_JAR,
                 "--main-class", MAIN_CLASS,

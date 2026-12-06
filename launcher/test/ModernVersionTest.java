@@ -42,11 +42,13 @@ public class ModernVersionTest {
                 // Expected: NeoForge has no 1.8.9 build.
             }
 
-            // Modern versions get their own sandbox, and Phantom only supports 1.21.1.
+            // Modern versions get their own sandbox, and Phantom only launches its mod on releases it
+            // ships builds for (1.21-1.21.11 and 26.1-26.3); other versions run without it.
             eq("26.3", Instances.vanillaVersion("26.3"));
             eq("26.3-vanilla", Instances.dir(root, "26.3", Instances.VANILLA).getFileName().toString());
             eq("26.3-fabric", Instances.dir(root, "26.3", Instances.FABRIC).getFileName().toString());
-            if (!PhantomMods.supports("1.21.1") || PhantomMods.supports("26.3")) {
+            if (!PhantomMods.supports("1.21.1") || !PhantomMods.supports("26.3") || !PhantomMods.supports("1.21")
+                    || PhantomMods.supports("26.4") || PhantomMods.supports("1.8.9") || PhantomMods.supports(null)) {
                 throw new AssertionError("Phantom support detection is wrong");
             }
 

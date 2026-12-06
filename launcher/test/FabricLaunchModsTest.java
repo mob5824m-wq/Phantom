@@ -41,6 +41,7 @@ public class FabricLaunchModsTest {
             expect(List.of(), prepare(root, phantom, KNOT, "1.21.1", ""));
             Files.move(installed, mods.resolve("already-installed.jar.disabled"));
             expect(List.of(), prepare(root, phantom, KNOT, "1.21.1", ""));
+            System.out.println("FabricLaunchModsTest PASS");
         } finally {
             try (var paths = Files.walk(root)) {
                 for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);

@@ -42,11 +42,11 @@ jobs:
           java -cp launcher/build/classes phantom.launcher.ModernVersionTest
           java -cp launcher/build/classes phantom.launcher.VersionCatalogTest
 
-      - name: Upload mod jars
+      - name: Upload NeoForge jar (built with the mod tests)
         uses: actions/upload-artifact@v4
         with:
-          name: phantom-mod-jars
-          path: build/libs/*.jar
+          name: phantom-neoforge-1.21.1
+          path: build/libs/phantom-neoforge-1.21.1-*.jar
           if-no-files-found: error
 
       - name: Upload launcher classes
@@ -56,8 +56,40 @@ jobs:
           path: launcher/build/classes
           if-no-files-found: error
 
+  # NeoForge jars for the remaining supported Minecraft releases: -Pmc selects the version line
+  # (the table lives in build.gradle; 1.21.1 is built with the mod tests by the job above, and
+  # versions without a NeoForge line — 1.21.2, 1.21.6, 1.21.7 — launch with the Fabric jar only).
+  # `jar` instead of `build`: the mod tests are 1.21.1-era and already run in the build job.
+  neoforge:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mc: ['1.21', '1.21.3', '1.21.4', '1.21.5', '1.21.8', '1.21.10', '1.21.11', '26.1', '26.2', '26.3']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v3
+      - name: Build NeoForge mod
+        # 26.x compiles with a Java 25 toolchain, provisioned by the foojay resolver in settings.gradle.
+        run: bash gradlew -Pmc=${{ matrix.mc }} jar --no-daemon --console=plain
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phantom-neoforge-${{ matrix.mc }}
+          path: build/libs/phantom-neoforge-${{ matrix.mc }}-*.jar
+          if-no-files-found: error
+
   fabric:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      # Every release PhantomMods.SUPPORTED lists and the fabric table in fabric/build.gradle covers
+      # (the versions without a NeoForge line are Fabric-only here).
+      matrix:
+        mc: ['1.21', '1.21.1', '1.21.2', '1.21.3', '1.21.4', '1.21.5', '1.21.6', '1.21.8', '1.21.9', '1.21.10', '1.21.11', '26.1', '26.2', '26.3']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -66,11 +98,11 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v3
       - name: Build Fabric mod
-        run: bash gradlew -p fabric build --no-daemon --console=plain
+        run: bash gradlew -p fabric -Pmc=${{ matrix.mc }} build --no-daemon --console=plain
       - uses: actions/upload-artifact@v4
         with:
-          name: phantom-fabric-1.21.1
-          path: fabric/build/libs/phantom-fabric-1.21.1-*.jar
+          name: phantom-fabric-${{ matrix.mc }}
+          path: fabric/build/libs/phantom-fabric-${{ matrix.mc }}-*.jar
           if-no-files-found: error
 
   forge:
@@ -130,13 +162,13 @@ jobs:
           java -cp launcher/build/classes phantom.launcher.ModernVersionTest
           java -cp launcher/build/classes phantom.launcher.VersionCatalogTest
 
-  # Installable launcher: a self-contained app image (bundled Java 25 runtime plus the three mod jars
-  # built by the jobs above), the platform installer(s) and a portable archive, built with jpackage on
-  # every OS by launcher/packaging/Packager.java. The packaged image is smoke-tested (its launcher is
-  # run with --version) before anything is uploaded. Tag pushes (v*) also attach the installers to a
-  # GitHub Release.
+  # Installable launcher: a self-contained app image (bundled Java 25 runtime plus the NeoForge,
+  # Fabric and Forge mod jars built by the jobs above), the platform installer(s) and a portable
+  # archive, built with jpackage on every OS by launcher/packaging/Packager.java. The packaged image
+  # is smoke-tested (its launcher is run with --version) before anything is uploaded. Tag pushes (v*)
+  # also attach the installers to a GitHub Release.
   installers:
-    needs: [build, fabric, forge]
+    needs: [build, neoforge, fabric, forge]
     permissions:
       contents: write
     strategy:
@@ -150,16 +182,22 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - name: Collect the mod jars built above
+      - name: Collect the NeoForge mod jars built above
         uses: actions/download-artifact@v4
         with:
-          pattern: phantom-mod-jars
+          pattern: phantom-neoforge-*
           path: mods-dist
           merge-multiple: true
-      - name: Collect the Fabric and Forge jars built above
+      - name: Collect the Fabric jars built above
         uses: actions/download-artifact@v4
         with:
-          pattern: phantom-*-1.21.1
+          pattern: phantom-fabric-*
+          path: mods-dist
+          merge-multiple: true
+      - name: Collect the Forge jar built above
+        uses: actions/download-artifact@v4
+        with:
+          pattern: phantom-forge-*
           path: mods-dist
           merge-multiple: true
       - name: Install rpmbuild and fakeroot (for the .rpm and .deb installers)
