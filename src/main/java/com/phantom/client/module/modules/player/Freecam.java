@@ -6,10 +6,9 @@ import com.phantom.client.module.Module;
 import com.phantom.client.module.settings.KeybindSetting;
 import com.phantom.client.module.settings.NumberSetting;
 import com.phantom.client.util.Mc;
-import net.minecraft.client.player.Input;
+import com.phantom.client.util.PlayerInput;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
@@ -38,11 +37,12 @@ public final class Freecam extends Module {
         super("Freecam", "Moves the camera independently from the player.", Category.PLAYER);
         listen(MovementInputUpdateEvent.class, event -> {
             if (!Mc.inGame() || event.getEntity() != Mc.player()) return;
-            Input input = event.getInput();
-            input.forwardImpulse = 0.0F;
-            input.leftImpulse = 0.0F;
-            input.jumping = false;
-            input.shiftKeyDown = false;
+            PlayerInput input = event.getInput();
+            if (input == null) return;
+            input.setForwardImpulse(0.0F);
+            input.setLeftImpulse(0.0F);
+            input.setJumping(false);
+            input.setShiftKeyDown(false);
         }, -100);
     }
 
@@ -54,7 +54,7 @@ public final class Freecam extends Module {
         originalNoPhysics = player.noPhysics;
         trackedPlayer = player;
 
-        Entity marker = EntityType.MARKER.create(Mc.level());
+        Entity marker = Mc.createMarker();
         if (marker == null) return;
         Vec3 eye = player.getEyePosition();
         marker.setPos(eye.x, eye.y, eye.z);

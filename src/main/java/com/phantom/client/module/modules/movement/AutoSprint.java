@@ -5,7 +5,7 @@ import com.phantom.client.module.Category;
 import com.phantom.client.module.Module;
 import com.phantom.client.module.settings.ModeSetting;
 import com.phantom.client.util.Mc;
-import net.minecraft.client.player.Input;
+import com.phantom.client.util.PlayerInput;
 import net.minecraft.client.player.LocalPlayer;
 
 /** Starts sprinting from a single forward tap, either as a toggle or while held. */
@@ -22,8 +22,8 @@ public final class AutoSprint extends Module {
     private void onMovementInput(MovementInputUpdateEvent event) {
         if (!Mc.inGame() || event.getEntity() != Mc.player()) return;
         LocalPlayer player = Mc.player();
-        Input input = event.getInput();
-        boolean forward = input.forwardImpulse > 0.8F;
+        PlayerInput input = event.getInput();
+        boolean forward = input != null && input.forwardImpulse() > 0.8F;
         if ("Hold".equals(mode.getValue())) {
             if (forward) player.setSprinting(true);
         } else if (forward && !lastForward) {

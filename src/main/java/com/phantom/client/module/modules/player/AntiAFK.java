@@ -7,7 +7,6 @@ import com.phantom.client.module.settings.NumberSetting;
 import com.phantom.client.util.Mc;
 import com.phantom.client.util.TickTimer;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.network.protocol.game.ServerboundPlayerInputPacket;
 import net.minecraft.world.InteractionHand;
 
 /** Performs subtle, periodic rotation, swing and input actions to stay active. */
@@ -34,8 +33,8 @@ public final class AntiAFK extends Module {
         if (swing.getValue() && step % 2 == 0) player.swing(InteractionHand.MAIN_HAND);
         if (walk.getValue()) {
             float impulse = step % 2 == 0 ? 0.02F : -0.02F;
-            Mc.send(new ServerboundPlayerInputPacket(0.0F, impulse, false, false));
-            Mc.send(new ServerboundPlayerInputPacket(0.0F, 0.0F, false, false));
+            Mc.send(Mc.playerInput(0.0F, impulse, false, false));
+            Mc.send(Mc.playerInput(0.0F, 0.0F, false, false));
         }
     }
 

@@ -5,10 +5,9 @@ import com.phantom.client.module.Category;
 import com.phantom.client.module.Module;
 import com.phantom.client.module.settings.KeybindSetting;
 import com.phantom.client.util.Mc;
+import com.phantom.client.util.PlayerInput;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.player.Input;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.network.protocol.game.ServerboundPlayerInputPacket;
 import org.lwjgl.glfw.GLFW;
 
 /** Walks while an inventory/container screen is open by reading GLFW keys directly. */
@@ -27,11 +26,12 @@ public final class InventoryMove extends Module {
 
     private void onMovementInput(MovementInputUpdateEvent event) {
         if (!containerOpen() || !Mc.inGame() || event.getEntity() != Mc.player()) return;
-        Input input = event.getInput();
-        input.forwardImpulse = axis(forward.getValue(), back.getValue());
-        input.leftImpulse = axis(left.getValue(), right.getValue());
-        input.jumping = down(jump.getValue());
-        input.shiftKeyDown = down(sneak.getValue());
+        PlayerInput input = event.getInput();
+        if (input == null) return;
+        input.setForwardImpulse(axis(forward.getValue(), back.getValue()));
+        input.setLeftImpulse(axis(left.getValue(), right.getValue()));
+        input.setJumping(down(jump.getValue()));
+        input.setShiftKeyDown(down(sneak.getValue()));
     }
 
     /** Last input packet values, so the packet is only sent when something changes. */
@@ -53,7 +53,7 @@ public final class InventoryMove extends Module {
         // Vanilla only broadcasts this packet on change; spamming it every tick is noise.
         if (forwardImpulse == lastForward && leftImpulse == lastStrafe
                 && jumping == lastJump && sneaking == lastSneak) return;
-        Mc.send(new ServerboundPlayerInputPacket(forwardImpulse, leftImpulse, jumping, sneaking));
+        Mc.send(Mc.playerInput(forwardImpulse, leftImpulse, jumping, sneaking));
         lastForward = forwardImpulse;
         lastStrafe = leftImpulse;
         lastJump = jumping;
@@ -62,7 +62,7 @@ public final class InventoryMove extends Module {
 
     @Override
     protected void onDisable() {
-        Mc.send(new ServerboundPlayerInputPacket(0.0F, 0.0F, false, false));
+        Mc.send(Mc.playerInput(0.0F, 0.0F, false, false));
         lastForward = Float.NaN;
         lastStrafe = Float.NaN;
         lastJump = false;

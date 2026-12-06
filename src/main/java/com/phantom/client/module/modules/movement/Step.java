@@ -6,7 +6,7 @@ import com.phantom.client.module.Module;
 import com.phantom.client.module.settings.BooleanSetting;
 import com.phantom.client.module.settings.NumberSetting;
 import com.phantom.client.util.Mc;
-import net.minecraft.client.player.Input;
+import com.phantom.client.util.PlayerInput;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -38,10 +38,11 @@ public final class Step extends Module {
     private void onMovementInput(MovementInputUpdateEvent event) {
         if (!autoJump.getValue() || !Mc.inGame() || event.getEntity() != Mc.player()) return;
         LocalPlayer player = Mc.player();
-        Input input = event.getInput();
+        PlayerInput input = event.getInput();
+        if (input == null) return;
         if (player.horizontalCollision && player.onGround()
-                && (input.hasForwardImpulse() || Math.abs(input.leftImpulse) > 1.0E-5F)) {
-            input.jumping = true;
+                && (input.hasForwardImpulse() || Math.abs(input.leftImpulse()) > 1.0E-5F)) {
+            input.setJumping(true);
         }
     }
 

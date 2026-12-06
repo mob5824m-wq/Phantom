@@ -37,7 +37,7 @@ public final class NoFall extends Module {
                     posRot.getXRot(player.getXRot()), true));
         } else if (event.packet() instanceof ServerboundMovePlayerPacket.StatusOnly) {
             event.setCancelled(true);
-            Mc.sendBypassed(new ServerboundMovePlayerPacket.StatusOnly(true));
+            Mc.sendBypassed(Mc.moveStatus(true));
         }
     }
 
@@ -46,7 +46,7 @@ public final class NoFall extends Module {
         if (!"Packet".equals(mode.getValue()) || !Mc.inGame()) return;
         LocalPlayer player = Mc.player();
         if (!player.onGround() && player.fallDistance > threshold.getValue()) {
-            Mc.sendBypassed(new ServerboundMovePlayerPacket.StatusOnly(true));
+            Mc.sendBypassed(Mc.moveStatus(true));
         }
     }
 }

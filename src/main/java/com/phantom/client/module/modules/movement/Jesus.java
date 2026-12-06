@@ -5,6 +5,7 @@ import com.phantom.client.module.Module;
 import com.phantom.client.module.settings.BooleanSetting;
 import com.phantom.client.module.settings.NumberSetting;
 import com.phantom.client.util.Mc;
+import com.phantom.client.util.PlayerInput;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.Vec3;
 
@@ -27,7 +28,8 @@ public final class Jesus extends Module {
         if (!Mc.inGame()) return;
         LocalPlayer player = Mc.player();
         if (!player.isInWater() || player.onGround() || player.isPassenger()) return;
-        if (allowJump.getValue() && player.input != null && player.input.jumping) return;
+        PlayerInput input = Mc.inputOf(player);
+        if (allowJump.getValue() && input != null && input.jumping()) return;
 
         Vec3 motion = player.getDeltaMovement();
         double lift = buoyancy.getValue();

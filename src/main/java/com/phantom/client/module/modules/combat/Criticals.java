@@ -6,7 +6,6 @@ import com.phantom.client.module.Module;
 import com.phantom.client.module.settings.ModeSetting;
 import com.phantom.client.module.settings.NumberSetting;
 import com.phantom.client.util.Mc;
-import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 
 import java.util.Random;
 
@@ -41,7 +40,7 @@ public final class Criticals extends Module {
         double chanceValue = self.chance.getValue();
         if (chanceValue < 100.0 && self.random.nextDouble() * 100.0 >= chanceValue) return;
         self.lastPacket = now;
-        Mc.send(new ServerboundMovePlayerPacket.StatusOnly(false));
-        Mc.send(new ServerboundMovePlayerPacket.StatusOnly(true));
+        Mc.send(Mc.moveStatus(false));
+        Mc.send(Mc.moveStatus(true));
     }
 }

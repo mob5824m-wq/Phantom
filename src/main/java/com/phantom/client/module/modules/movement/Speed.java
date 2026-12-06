@@ -6,7 +6,7 @@ import com.phantom.client.module.Module;
 import com.phantom.client.module.settings.ModeSetting;
 import com.phantom.client.module.settings.NumberSetting;
 import com.phantom.client.util.Mc;
-import net.minecraft.client.player.Input;
+import com.phantom.client.util.PlayerInput;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.Vec3;
 
@@ -28,10 +28,11 @@ public final class Speed extends Module {
     private void onMovementInput(MovementInputUpdateEvent event) {
         if (!"Input".equals(mode.getValue())) return;
         if (!Mc.inGame() || event.getEntity() != Mc.player()) return;
-        Input input = event.getInput();
+        PlayerInput input = event.getInput();
+        if (input == null) return;
         float factor = multiplier.getValue().floatValue();
-        input.forwardImpulse = clamp(input.forwardImpulse * factor);
-        input.leftImpulse = clamp(input.leftImpulse * factor);
+        input.setForwardImpulse(clamp(input.forwardImpulse() * factor));
+        input.setLeftImpulse(clamp(input.leftImpulse() * factor));
     }
 
     private static float clamp(float value) {
@@ -43,8 +44,8 @@ public final class Speed extends Module {
         if (!"Strafe".equals(mode.getValue()) || !Mc.inGame()) return;
         LocalPlayer player = Mc.player();
         if (!player.onGround() || player.isInWater()) return;
-        Input input = player.input;
-        if (input == null || (!input.hasForwardImpulse() && Math.abs(input.leftImpulse) < 1.0E-5F)) return;
+        PlayerInput input = Mc.inputOf(player);
+        if (input == null || (!input.hasForwardImpulse() && Math.abs(input.leftImpulse()) < 1.0E-5F)) return;
         Vec3 motion = player.getDeltaMovement();
         double horizontal = Math.hypot(motion.x, motion.z);
         if (horizontal < 1.0E-4) return;
