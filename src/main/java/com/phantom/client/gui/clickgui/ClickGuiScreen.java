@@ -198,7 +198,7 @@ public final class ClickGuiScreen extends PhantomScreen {
         Render2D.roundRect(g, x, y, width, 26, 7, 0xFF1E202C);
         Render2D.roundOutline(g, x, y, width, 26, 7, 1,
                 searchFocused ? theme : 0xFF343746);
-        String value = search.isEmpty() ? "Search modules..." : search;
+        String value = search.isEmpty() ? "Search modules and settings..." : search;
         int color = search.isEmpty() ? 0xFF6C7186 : 0xFFE7E9F3;
         Render2D.text(g, value, x + 9, y + 7, color, false);
         if (searchFocused && (frameCount / 20) % 2 == 0) {
@@ -251,8 +251,25 @@ public final class ClickGuiScreen extends PhantomScreen {
         if (query.isEmpty()) return modules;
         return modules.stream()
                 .filter(m -> m.getName().toLowerCase(Locale.ROOT).contains(query)
-                        || m.getDescription().toLowerCase(Locale.ROOT).contains(query))
+                        || m.getDescription().toLowerCase(Locale.ROOT).contains(query)
+                        || m.getSettings().stream().anyMatch(settingMatches(query)))
                 .toList();
+    }
+
+    /** Settings visible inside an expanded module: filtered by the current search query. */
+    private List<Setting<?>> filteredSettings(Module module) {
+        String query = search.trim().toLowerCase(Locale.ROOT);
+        if (query.isEmpty()) return module.getSettings();
+        // If the query matched the module itself (name/description), show all of its settings.
+        if (module.getName().toLowerCase(Locale.ROOT).contains(query)
+                || module.getDescription().toLowerCase(Locale.ROOT).contains(query)) return module.getSettings();
+        return module.getSettings().stream().filter(settingMatches(query)).toList();
+    }
+
+    /** Predicate matching a setting's name or description against a lower-cased query. */
+    private static java.util.function.Predicate<Setting<?>> settingMatches(String query) {
+        return setting -> setting.getName().toLowerCase(Locale.ROOT).contains(query)
+                || setting.getDescription().toLowerCase(Locale.ROOT).contains(query);
     }
 
     private void drawModuleList(GuiGraphics g, int px, int py, int w, int h, int theme, int mouseX, int mouseY) {
@@ -337,7 +354,8 @@ public final class ClickGuiScreen extends PhantomScreen {
         int listTop = y + 96;
         int listBottom = y + height - 8;
         int rowHeight = 43;
-        int contentHeight = rowHeight * (module.getSettings().size() + 1) + 8;
+        List<Setting<?>> shownSettings = filteredSettings(module);
+        int contentHeight = rowHeight * (shownSettings.size() + 1) + 8;
         int maxScroll = Math.max(0, contentHeight - (listBottom - listTop));
         settingsScroll = Math.max(0.0F, Math.min(settingsScroll, maxScroll));
         settingsScrollTarget = Math.max(0.0F, Math.min(settingsScrollTarget, maxScroll));
@@ -352,7 +370,7 @@ public final class ClickGuiScreen extends PhantomScreen {
         }
         rowY += rowHeight;
 
-        for (Setting<?> setting : module.getSettings()) {
+        for (Setting<?> setting : shownSettings) {
             boolean visible = rowY + 14 >= listTop && rowY + 36 <= listBottom;
             if (visible) {
                 Render2D.text(g, setting.getName(), x + 12, rowY, 0xFFC7CBDA, false);
