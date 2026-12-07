@@ -113,6 +113,11 @@ public final class ModuleManager {
         register(new PacketLogger());
         register(new PacketDelay());
         register(new PacketDrop());
+        // Accessibility
+        register(new Subtitles());
+        register(new ReducedFlashing());
+        register(new CameraMotion());
+        register(new HighContrast());
         register(new ClientSounds());
         register(new ModuleList());
         register(new Coordinates());
