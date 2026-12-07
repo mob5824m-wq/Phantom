@@ -32,6 +32,7 @@ public final class HudManager {
         elements.add(new HudElements.Keystrokes());
         elements.add(new HudElements.Armor());
         elements.add(new HudElements.Potions());
+        elements.add(new HudElements.Minimap());
         elements.add(new HudElements.ModuleList(defaultScreenWidth() - 188, 8));
         HudElements.Target target = new HudElements.Target();
         target.setEnabled(false);
@@ -72,7 +73,14 @@ public final class HudManager {
         float partial = deltaTracker == null ? 0.0F : deltaTracker.getGameTimeDeltaPartialTick(true);
         for (HudElement element : elements) {
             if (!element.isEnabled()) continue;
-            element.render(g, partial);
+            float scale = element.getScale();
+            if (scale == 1.0F) {
+                element.render(g, partial);
+            } else {
+                // Scale element contents around its top-left corner; layout positions stay in unscaled space.
+                com.phantom.client.util.Mc.pushScale(g, element.getX(), element.getY(), scale);
+                try { element.render(g, partial); } finally { com.phantom.client.util.Mc.popScale(g); }
+            }
         }
     }
 
@@ -97,6 +105,7 @@ public final class HudManager {
         elements.add(new HudElements.Keystrokes());
         elements.add(new HudElements.Armor());
         elements.add(new HudElements.Potions());
+        elements.add(new HudElements.Minimap());
         elements.add(new HudElements.ModuleList(defaultScreenWidth() - 188, 8));
         HudElements.Target target = new HudElements.Target();
         target.setEnabled(false);

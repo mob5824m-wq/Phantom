@@ -161,6 +161,52 @@ public final class HudElements {
         }
     }
 
+    /** Simple north-up minimap: nearby players and living entities around the player. */
+    public static final class Minimap extends HudElement {
+        public Minimap() { super("Minimap", 8, 76, 96, 96); }
+
+        @Override public void render(GuiGraphics g, float partialTick) {
+            panel(g, this);
+            Minecraft mc = Minecraft.getInstance();
+            int px = getX(); int py = getY(); int w = getWidth(); int h = getHeight();
+            int pad = 6;
+            int innerX = px + pad, innerY = py + pad;
+            int innerW = w - pad * 2, innerH = h - pad * 2;
+            g.fill(innerX, innerY, innerX + innerW, innerY + innerH, 0x9905080C);
+            int cx = innerX + innerW / 2, cy = innerY + innerH / 2;
+            // Crosshairs + north marker; minimap is north-up.
+            g.fill(cx - 1, innerY + 2, cx + 1, innerY + innerH - 2, 0x30FFFFFF);
+            g.fill(innerX + 2, cy - 1, innerX + innerW - 2, cy + 1, 0x30FFFFFF);
+            Render2D.text(g, "N", cx - 2, innerY + 1, tint(0xFFFFFFFF), false);
+
+            if (mc.level == null || mc.player == null) return;
+            double playerX = mc.player.getX(); double playerZ = mc.player.getZ();
+            float range = 48.0F;
+            float scale = Math.min(innerW, innerH) / 2.0F - 4;
+            for (net.minecraft.world.entity.Entity e : mc.level.entitiesForRendering()) {
+                if (e == mc.player) continue;
+                int dotColor;
+                if (e instanceof net.minecraft.world.entity.player.Player) dotColor = 0xFFFF6B6B;
+                else if (e instanceof LivingEntity) dotColor = 0xFFFFC44D;
+                else continue;
+                double dx = e.getX() - playerX; double dz = e.getZ() - playerZ;
+                double dist = Math.sqrt(dx * dx + dz * dz);
+                if (dist > range) continue;
+                int ex = cx + (int) Math.round(dx / range * scale);
+                int ey = cy + (int) Math.round(dz / range * scale);
+                ex = Math.max(innerX, Math.min(innerX + innerW - 2, ex));
+                ey = Math.max(innerY, Math.min(innerY + innerH - 2, ey));
+                g.fill(ex - 1, ey - 1, ex + 1, ey + 1, tint(dotColor));
+            }
+            // Player at center + facing direction; MC yaw 0 = south(+z), 90 = west.
+            g.fill(cx - 1, cy - 1, cx + 1, cy + 1, tint(getColor()));
+            float yawRad = (float) Math.toRadians(mc.player.getYRot());
+            int hx = cx + (int) Math.round(-Math.sin(yawRad) * 5);
+            int hy = cy + (int) Math.round(Math.cos(yawRad) * 5);
+            g.fill(hx, hy, hx + 1, hy + 1, tint(0xFFFFFFFF));
+        }
+    }
+
     public static final class ModuleList extends HudElement {
         public ModuleList() { super("ModuleList", 0, 8, 160, 180); }
 

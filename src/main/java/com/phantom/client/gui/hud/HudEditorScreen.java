@@ -45,7 +45,7 @@ public final class HudEditorScreen extends PhantomScreen {
         Render2D.roundRect(g, width / 2 - 210, 12, 420, 34, 9, 0xE8171924);
         Render2D.roundOutline(g, width / 2 - 210, 12, 420, 34, 9, 1, theme);
         Render2D.centeredText(g, "PHANTOM HUD EDITOR", width / 2, 17, 0xFFF0F1F7, true);
-        Render2D.centeredText(g, "Drag  |  Shift+click multi  |  arrows nudge  |  G grid  |  H hide  |  O opacity  |  R reset  |  Esc",
+        Render2D.centeredText(g, "Drag  |  Shift+click multi  |  arrows nudge  |  scroll scale  |  G grid  |  H hide  |  O opacity  |  R reset  |  Esc",
                 width / 2, 31, 0xFF969CB2, false);
         if (selected != null) {
             String label = selectedElements.size() > 1
@@ -54,6 +54,7 @@ public final class HudEditorScreen extends PhantomScreen {
             String info = label + "  x:" + selected.getX() + " y:" + selected.getY()
                     + "  " + selected.getWidth() + "x" + selected.getHeight()
                     + "  alpha:" + Math.round(selected.getAlpha() * 100) + "%"
+                    + "  scale:" + Math.round(selected.getScale() * 100) + "%"
                     + (snapToGrid ? "  [GRID]" : "");
             Render2D.roundRect(g, width / 2 - 200, height - 42, 400, 26, 7, 0xD8171924);
             Render2D.centeredText(g, info, width / 2, height - 36, 0xFFD8DAE6, false);
@@ -191,6 +192,17 @@ public final class HudEditorScreen extends PhantomScreen {
             }
         }
         return ALPHA_STEPS[0];
+    }
+
+    /** Scroll wheel on a selected element adjusts its per-element scale (0.5x-2x). */
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (selected != null && scrollY != 0.0D) {
+            float factor = scrollY > 0.0D ? 1.1F : 1.0F / 1.1F;
+            applyToSelected(element -> element.setScale(element.getScale() * factor));
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
     @Override
