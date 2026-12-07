@@ -90,6 +90,7 @@ public final class ModuleManager {
         register(new StorageEsp());
         register(new Chams());
         register(new Breadcrumbs());
+        register(new SinglePlayerWaypoints());
         register(new BlockOverlay());
         register(new ChinaHat());
         register(new ArrayListModule());
