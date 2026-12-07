@@ -2,7 +2,6 @@ package com.phantom.client.gui.clickgui;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.mojang.blaze3d.platform.InputConstants;
 import com.phantom.client.PhantomClient;
 import com.phantom.client.config.ConfigManager;
 import com.phantom.client.module.Category;
@@ -13,7 +12,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import org.lwjgl.glfw.GLFW;
 
 import java.awt.Color;
@@ -447,7 +445,7 @@ public final class ClickGuiScreen extends PhantomScreen {
 
     private static String keyLabel(int key) {
         if (key < 0 || key == GLFW.GLFW_KEY_UNKNOWN) return "None";
-        String name = InputConstants.getKey(key, 0).getDisplayName().getString();
+        String name = Mc.keyName(key);
         return name.isEmpty() ? "Key " + key : name;
     }
 
@@ -483,8 +481,8 @@ public final class ClickGuiScreen extends PhantomScreen {
         keybindsOpen = false;
         globalKeybindEditing = -1;
         if (blockPickerEntries.isEmpty()) {
-            for (ResourceLocation id : BuiltInRegistries.BLOCK.keySet()) {
-                String path = id.getPath();
+            for (Object id : Mc.blockIds()) {
+                String path = Mc.blockIdPath(id);
                 if (path.contains("ore") || path.equals("ancient_debris")) {
                     blockPickerEntries.add(id.toString());
                 }

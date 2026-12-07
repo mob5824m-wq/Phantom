@@ -14,14 +14,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class MouseHandlerMixin {
     @Inject(method = "onPress", at = @At("HEAD"))
     private void phantom$onPress(long window, int button, int action, int modifiers, CallbackInfo ci) {
-        if (window == Minecraft.getInstance().getWindow().getWindow()) {
+        if (window == com.phantom.client.util.Mc.windowHandle()) {
             FabricClient.HOOKS.onMouse(button, action);
         }
     }
     @Inject(method = "onScroll", at = @At("HEAD"), cancellable = true)
     private void phantom$scroll(long window, double horizontal, double vertical, CallbackInfo ci) {
         Minecraft client = Minecraft.getInstance();
-        if (window == client.getWindow().getWindow()) {
+        if (window == com.phantom.client.util.Mc.windowHandle()) {
             double delta = client.options.discreteMouseScroll().get() ? Math.signum(vertical) : vertical;
             MouseScrollEvent event = new MouseScrollEvent(delta * client.options.mouseWheelSensitivity().get());
             PhantomClient.EVENTS.post(event);

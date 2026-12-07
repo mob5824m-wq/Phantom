@@ -2,6 +2,7 @@ package com.phantom.client.gui.hud;
 
 import com.phantom.client.PhantomClient;
 import com.phantom.client.module.Module;
+import com.phantom.client.util.Mc;
 import com.phantom.client.util.Render2D;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -102,7 +103,7 @@ public final class HudElements {
 
         @Override public void render(GuiGraphics g, float partialTick) {
             panel(g, this);
-            long window = Minecraft.getInstance().getWindow().getWindow();
+            long window = Mc.windowHandle();
             drawKey(g, getX() + 30, getY() + 5, "W", GLFW.glfwGetKey(window, GLFW.GLFW_KEY_W) == GLFW.GLFW_PRESS);
             drawKey(g, getX() + 5, getY() + 30, "A", GLFW.glfwGetKey(window, GLFW.GLFW_KEY_A) == GLFW.GLFW_PRESS);
             drawKey(g, getX() + 30, getY() + 30, "S", GLFW.glfwGetKey(window, GLFW.GLFW_KEY_S) == GLFW.GLFW_PRESS);

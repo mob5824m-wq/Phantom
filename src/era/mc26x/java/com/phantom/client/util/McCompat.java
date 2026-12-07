@@ -33,8 +33,10 @@ final class McCompat {
 
     /**
      * A write-through {@link PlayerInput} view over the vanilla {@link ClientInput}. Jump and sneak
-     * flags live on the immutable {@link Input} record (swapped on set); the movement impulses live
-     * in the {@code moveVector} Vec2.
+     * flags live on the immutable {@link Input} record (swapped on set). The movement impulses live
+     * in the protected {@code moveVector} with no public setter, so impulse writes map onto the
+     * directional flags of the public {@code keyPresses} record instead — vanilla recomputes the
+     * impulses from those flags on its next input tick, so module writes apply one tick later.
      */
     static PlayerInput inputOf(LocalPlayer player) {
         ClientInput raw = player.input;
@@ -52,13 +54,17 @@ final class McCompat {
                 raw.keyPresses = new Input(k.forward(), k.backward(), k.left(), k.right(),
                         k.jump(), value, k.sprint());
             }
-            @Override public float forwardImpulse() { return raw.moveVector.y; }
+            @Override public float forwardImpulse() { return raw.getMoveVector().y; }
             @Override public void setForwardImpulse(float value) {
-                raw.moveVector = new Vec2(raw.moveVector.x, value);
+                Input k = raw.keyPresses;
+                raw.keyPresses = new Input(value > 0.0F, value < 0.0F, k.left(), k.right(),
+                        k.jump(), k.shift(), k.sprint());
             }
-            @Override public float leftImpulse() { return raw.moveVector.x; }
+            @Override public float leftImpulse() { return raw.getMoveVector().x; }
             @Override public void setLeftImpulse(float value) {
-                raw.moveVector = new Vec2(value, raw.moveVector.y);
+                Input k = raw.keyPresses;
+                raw.keyPresses = new Input(k.forward(), k.backward(), value > 0.0F, value < 0.0F,
+                        k.jump(), k.shift(), k.sprint());
             }
             @Override public boolean hasForwardImpulse() { return raw.hasForwardImpulse(); }
         };
@@ -112,6 +118,39 @@ final class McCompat {
     static int selectedSlot(LocalPlayer player) { return player.getInventory().getSelectedSlot(); }
 
     static void setSelectedSlot(LocalPlayer player, int slot) { player.getInventory().setSelectedSlot(slot); }
+
+    /** 1.21.2+ exposes equippability as a data component. */
+    static boolean isArmor(ItemStack stack) {
+        return stack.get(DataComponents.EQUIPPABLE) != null;
+    }
+
+    static Vec3 cameraPos(net.minecraft.client.Camera camera) { return camera.position(); }
+    static long windowHandle(com.mojang.blaze3d.platform.Window window) { return window.handle(); }
+    static String keyName(int key) {
+        return InputConstants.getKey(new net.minecraft.client.input.KeyEvent(key, 0, 0)).getDisplayName().getString();
+    }
+    static Vec3 motionOf(net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket packet) {
+        return packet.getMovement();
+    }
+    static void lerpMotion(Entity entity, Vec3 motion) { entity.lerpMotion(motion); }
+    static String profileName(LocalPlayer player) { return player.getGameProfile().name(); }
+    static String resourcePath(net.minecraft.resources.ResourceKey<?> key) { return key.identifier().getPath(); }
+    static boolean isKeyDown(com.mojang.blaze3d.platform.Window window, int key) {
+        return InputConstants.isKeyDown(window, key);
+    }
+    static Object resourceId(String ns, String path) { return net.minecraft.resources.Identifier.fromNamespaceAndPath(ns, path); }
+    static net.minecraft.tags.TagKey<net.minecraft.world.level.block.Block> blockTag(String ns, String path) {
+        return net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.BLOCK, net.minecraft.resources.Identifier.fromNamespaceAndPath(ns, path));
+    }
+    static String blockIdPath(Object id) { return ((net.minecraft.resources.Identifier) id).getPath(); }
+    static void removeStepModifier(net.minecraft.world.entity.ai.attributes.AttributeInstance attribute) {
+        attribute.removeModifier((net.minecraft.resources.Identifier) resourceId("phantom", "step_height"));
+    }
+    static void addStepModifier(net.minecraft.world.entity.ai.attributes.AttributeInstance attribute, double amount) {
+        attribute.addTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(
+                (net.minecraft.resources.Identifier) resourceId("phantom", "step_height"), amount,
+                net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE));
+    }
 
     static Object captureParticles() { return Minecraft.getInstance().options.particles().get(); }
 

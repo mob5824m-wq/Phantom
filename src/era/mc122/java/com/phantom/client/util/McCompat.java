@@ -107,6 +107,31 @@ final class McCompat {
     static boolean isArmor(ItemStack stack) {
         return stack.get(DataComponents.EQUIPPABLE) != null;
     }
+    static Vec3 cameraPos(net.minecraft.client.Camera camera) { return camera.getPosition(); }
+    static long windowHandle(com.mojang.blaze3d.platform.Window window) { return window.getWindow(); }
+    static String keyName(int key) { return InputConstants.getKey(key, 0).getDisplayName().getString(); }
+    static Vec3 motionOf(net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket packet) {
+        return new Vec3(packet.getXa(), packet.getYa(), packet.getZa());
+    }
+    static void lerpMotion(Entity entity, Vec3 motion) { entity.lerpMotion(motion.x, motion.y, motion.z); }
+    static String profileName(LocalPlayer player) { return player.getGameProfile().getName(); }
+    static String resourcePath(net.minecraft.resources.ResourceKey<?> key) { return key.location().getPath(); }
+    static boolean isKeyDown(com.mojang.blaze3d.platform.Window window, int key) {
+        return InputConstants.isKeyDown(window.getWindow(), key);
+    }
+    static Object resourceId(String ns, String path) { return net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(ns, path); }
+    static net.minecraft.tags.TagKey<net.minecraft.world.level.block.Block> blockTag(String ns, String path) {
+        return net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.BLOCK, net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(ns, path));
+    }
+    static String blockIdPath(Object id) { return ((net.minecraft.resources.ResourceLocation) id).getPath(); }
+    static void removeStepModifier(net.minecraft.world.entity.ai.attributes.AttributeInstance attribute) {
+        attribute.removeModifier((net.minecraft.resources.ResourceLocation) resourceId("phantom", "step_height"));
+    }
+    static void addStepModifier(net.minecraft.world.entity.ai.attributes.AttributeInstance attribute, double amount) {
+        attribute.addTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(
+                (net.minecraft.resources.ResourceLocation) resourceId("phantom", "step_height"), amount,
+                net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE));
+    }
 
     static Object captureParticles() { return Minecraft.getInstance().options.particles().get(); }
 

@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class KeyboardHandlerMixin {
     @Inject(method = "keyPress", at = @At("RETURN"))
     private void phantom$keyPress(long window, int key, int scanCode, int action, int modifiers, CallbackInfo ci) {
-        if (window == Minecraft.getInstance().getWindow().getWindow()) {
+        if (window == com.phantom.client.util.Mc.windowHandle()) {
             FabricClient.HOOKS.onKey(key, action);
         }
     }

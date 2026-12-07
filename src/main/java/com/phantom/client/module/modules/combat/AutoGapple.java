@@ -6,7 +6,6 @@ import com.phantom.client.module.settings.KeybindSetting;
 import com.phantom.client.module.settings.ModeSetting;
 import com.phantom.client.module.settings.NumberSetting;
 import com.phantom.client.util.Mc;
-import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.inventory.ClickType;
@@ -35,7 +34,7 @@ public final class AutoGapple extends Module {
         if (player.isUsingItem()) return; // already eating; wait until the item is finished
 
         boolean keyHeld = holdKey.isBound()
-                && InputConstants.isKeyDown(Mc.mc().getWindow().getWindow(), holdKey.getValue());
+                && Mc.isKeyDown(holdKey.getValue());
         boolean low = player.getHealth() <= healthThreshold.getValue().floatValue()
                 || player.getFoodData().getSaturationLevel() <= saturationThreshold.getValue().floatValue();
         if (!"Always".equals(mode.getValue()) && !keyHeld && !low) return;

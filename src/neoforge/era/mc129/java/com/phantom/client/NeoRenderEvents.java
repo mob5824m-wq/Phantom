@@ -12,17 +12,17 @@ import org.joml.Matrix4f;
 import static com.phantom.client.PhantomClient.EVENTS;
 
 /**
- * NeoForge render-event bridges for Minecraft 1.21.9-1.21.11. Shape mirrors the NeoForge 21.6-8
- * era ({@link RenderLevelStageEvent.AfterLevel} + {@link RenderNameTagEvent.CanRender}); the
- * assumptions here get their first compile once those versions build past the NeoForm stage.
+ * NeoForge render-event bridges for Minecraft 1.21.9-1.21.11. NeoForge 21.9 moved camera and
+ * delta-tracker access off {@code RenderLevelStageEvent.AfterLevel}, so those come from the client.
  */
 public final class NeoRenderEvents {
     @SubscribeEvent public void onLevel(RenderLevelStageEvent.AfterLevel event) {
-        float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(true);
-        Matrix4f projection = Minecraft.getInstance().gameRenderer.getProjectionMatrix(partialTick);
+        Minecraft mc = Minecraft.getInstance();
+        float partialTick = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
+        Matrix4f projection = mc.gameRenderer.getProjectionMatrix(partialTick);
         EVENTS.post(new Render3DEvent(event.getLevelRenderer(), event.getPoseStack(),
-                event.getModelViewMatrix(), projection, event.getPartialTick(),
-                event.getCamera(), "AFTER_LEVEL"));
+                event.getModelViewMatrix(), projection, mc.getDeltaTracker(),
+                mc.gameRenderer.getMainCamera(), "AFTER_LEVEL"));
     }
 
     @SubscribeEvent public void onNameTag(RenderNameTagEvent.CanRender event) {

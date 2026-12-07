@@ -19,7 +19,6 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.block.Block;
 import org.joml.Matrix4f;
@@ -30,8 +29,7 @@ import java.util.List;
 
 /** Highlights ore blocks through walls and optionally forces full brightness. */
 public final class XRay extends Module {
-    private static final TagKey<Block> COMMON_ORES = TagKey.create(Registries.BLOCK,
-            ResourceLocation.fromNamespaceAndPath("c", "ores"));
+    private static final TagKey<Block> COMMON_ORES = Mc.blockTag("c", "ores");
     private final BooleanSetting fullbright = bool("Fullbright", true, "Temporarily raise the gamma setting");
     private final ModeSetting detection = mode("Detection", "Tags + Names",
             new String[]{"Tags + Names", "Tags", "Names"}, "How ore blocks are identified");
@@ -210,8 +208,8 @@ public final class XRay extends Module {
     public void onRender3D(Render3DEvent event, float partialTick) {
         if (event == null || event.camera() == null || event.modelView() == null || event.projection() == null) return;
         // Update camera position to track player movement
-        Vec3 pos = event.camera().getPosition();
-        cameraPos = new Vec3(pos.x, pos.y, pos.z);
+        Vec3 pos = event.cameraPos();
+        cameraPos = pos;
         // Update view matrices every frame so boxes move with player's view
         modelView = new Matrix4f(event.modelView());
         projection = new Matrix4f(event.projection());

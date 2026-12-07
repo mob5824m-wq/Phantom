@@ -18,8 +18,8 @@ public final class RenderContext {
     /** Copies the matrices out of the render event; tolerates nulls and partial state. */
     public void update(Render3DEvent event) {
         if (event == null || event.camera() == null || event.modelView() == null || event.projection() == null) return;
-        Vec3 pos = event.camera().getPosition();
-        cameraPos = new Vec3(pos.x, pos.y, pos.z);
+        Vec3 pos = event.cameraPos();
+        cameraPos = pos;
         modelView = new Matrix4f(event.modelView());
         projection = new Matrix4f(event.projection());
         valid = true;

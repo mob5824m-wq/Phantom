@@ -2,6 +2,7 @@ package com.phantom.client.mixin;
 
 import com.phantom.client.PhantomClient;
 import com.phantom.client.event.events.MotionEvent;
+import com.phantom.client.util.Mc;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
@@ -20,7 +21,7 @@ public abstract class ClientPacketListenerMixin {
         Minecraft mc = Minecraft.getInstance();
         Entity self = mc.player;
         if (self == null || packet.getId() != self.getId()) return;
-        Vec3 motion = new Vec3(packet.getXa(), packet.getYa(), packet.getZa());
+        Vec3 motion = Mc.motionOf(packet);
         MotionEvent event = new MotionEvent(motion);
         PhantomClient.EVENTS.post(event);
         if (event.isCancelled()) {
@@ -29,7 +30,7 @@ public abstract class ClientPacketListenerMixin {
             Vec3 modified = new Vec3(event.motion().x * event.horizontalFactor(),
                     event.motion().y * event.verticalFactor(),
                     event.motion().z * event.horizontalFactor());
-            self.lerpMotion(modified.x, modified.y, modified.z);
+            Mc.lerpMotion(self, modified);
             ci.cancel();
         }
     }

@@ -18,7 +18,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.block.Block;
 import org.joml.Matrix4f;
@@ -28,8 +27,7 @@ import java.util.List;
 
 /** Dedicated ore outline renderer with per-ore colours and tag filtering. */
 public final class OreEsp extends Module {
-    private static final TagKey<Block> COMMON_ORES = TagKey.create(Registries.BLOCK,
-            ResourceLocation.fromNamespaceAndPath("c", "ores"));
+    private static final TagKey<Block> COMMON_ORES = Mc.blockTag("c", "ores");
     private final ModeSetting filter = mode("Filter", "All Ores", new String[]{"All Ores", "Coal", "Iron", "Copper", "Gold", "Diamond", "Emerald", "Lapis", "Redstone"},
             "Which ore tag to highlight");
     private final BooleanSetting corners = bool("Corners", true, "Draw corner accents");
@@ -109,8 +107,8 @@ public final class OreEsp extends Module {
     @Override
     public void onRender3D(Render3DEvent event, float partialTick) {
         if (event == null || event.camera() == null || event.modelView() == null || event.projection() == null) return;
-        Vec3 pos = event.camera().getPosition();
-        cameraPos = new Vec3(pos.x, pos.y, pos.z);
+        Vec3 pos = event.cameraPos();
+        cameraPos = pos;
         modelView = new Matrix4f(event.modelView());
         projection = new Matrix4f(event.projection());
         hasMatrices = true;

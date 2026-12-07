@@ -34,5 +34,7 @@ public final class Render3DEvent {
     public DeltaTracker deltaTracker() { return deltaTracker; }
     public float partialTick() { return deltaTracker.getGameTimeDeltaPartialTick(true); }
     public Camera camera() { return camera; }
+    /** Era-safe camera position (1.21.9 renamed {@code Camera.getPosition} to {@code position}). */
+    public net.minecraft.world.phys.Vec3 cameraPos() { return com.phantom.client.util.Mc.cameraPos(camera); }
     public String stage() { return stage; }
 }

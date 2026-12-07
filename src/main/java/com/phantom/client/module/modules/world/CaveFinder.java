@@ -79,8 +79,8 @@ public final class CaveFinder extends Module {
     @Override
     public void onRender3D(Render3DEvent event, float partialTick) {
         if (event == null || event.camera() == null || event.modelView() == null || event.projection() == null) return;
-        Vec3 pos = event.camera().getPosition();
-        cameraPos = new Vec3(pos.x, pos.y, pos.z);
+        Vec3 pos = event.cameraPos();
+        cameraPos = pos;
         modelView = new Matrix4f(event.modelView());
         projection = new Matrix4f(event.projection());
         hasMatrices = true;

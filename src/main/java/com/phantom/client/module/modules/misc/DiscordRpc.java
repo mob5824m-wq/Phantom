@@ -103,7 +103,8 @@ public final class DiscordRpc extends Module {
 
     private static String state() {
         if (!Mc.inGame() || Mc.player() == null) return "Idle";
-        String dimension = Mc.level() == null ? "Unknown" : Mc.level().dimension().location().getPath();
+        String dimension = Mc.resourcePath(Mc.level() == null ? null : Mc.level().dimension());
+        if (dimension.isEmpty()) dimension = "Unknown";
         return "In " + dimension.replace('_', ' ').toLowerCase(Locale.ROOT);
     }
 

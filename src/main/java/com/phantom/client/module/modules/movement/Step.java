@@ -8,9 +8,7 @@ import com.phantom.client.module.settings.NumberSetting;
 import com.phantom.client.util.Mc;
 import com.phantom.client.util.PlayerInput;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
-import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 
 /**
@@ -19,8 +17,6 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
  * helps when the server resets attributes.
  */
 public final class Step extends Module {
-    private static final ResourceLocation MODIFIER_ID =
-            ResourceLocation.fromNamespaceAndPath("phantom", "step_height");
 
     private final NumberSetting height = number("Height", 1.0, 0.0, 2.0, 0.1,
             "Extra step height in blocks.");
@@ -57,10 +53,9 @@ public final class Step extends Module {
         if (height.getValue() == appliedHeight) return;
         AttributeInstance attribute = player.getAttribute(Attributes.STEP_HEIGHT);
         if (attribute == null) return;
-        attribute.removeModifier(MODIFIER_ID);
+        Mc.removeStepModifier(attribute);
         if (height.getValue() > 0.0) {
-            attribute.addTransientModifier(new AttributeModifier(MODIFIER_ID, height.getValue(),
-                    AttributeModifier.Operation.ADD_VALUE));
+            Mc.addStepModifier(attribute, height.getValue());
         }
         appliedHeight = height.getValue();
     }
@@ -71,6 +66,6 @@ public final class Step extends Module {
         appliedPlayer = null;
         if (!Mc.inGame()) return;
         AttributeInstance attribute = Mc.player().getAttribute(Attributes.STEP_HEIGHT);
-        if (attribute != null) attribute.removeModifier(MODIFIER_ID);
+        if (attribute != null) Mc.removeStepModifier(attribute);
     }
 }

@@ -50,7 +50,7 @@ public final class ItemScroller extends Module {
     }
 
     private static boolean down(int key) {
-        long window = Mc.mc().getWindow().getWindow();
+        long window = Mc.windowHandle();
         return key >= 0 && window != 0L && GLFW.glfwGetKey(window, key) == GLFW.GLFW_PRESS;
     }
 

@@ -132,6 +132,64 @@ public final class Mc {
         return McCompat.isArmor(stack);
     }
 
+    /** Camera position for 3D-to-2D projection (1.21.9 renamed {@code getPosition} to {@code position}). */
+    public static Vec3 cameraPos(net.minecraft.client.Camera camera) {
+        return camera == null ? Vec3.ZERO : McCompat.cameraPos(camera);
+    }
+
+    /** The platform window handle (1.21.9 renamed {@code getWindow} to {@code handle}). */
+    public static long windowHandle() {
+        Minecraft mc = mc();
+        return mc == null || mc.getWindow() == null ? 0L : McCompat.windowHandle(mc.getWindow());
+    }
+
+    /** A human-readable key name (1.21.9 changed {@code getKey} to take a {@code KeyEvent}). */
+    public static String keyName(int key) {
+        return McCompat.keyName(key);
+    }
+
+    /** The velocity carried by a server motion packet (1.21.9+ uses a single Vec3). */
+    public static Vec3 motionOf(net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket packet) {
+        return McCompat.motionOf(packet);
+    }
+
+    /** Applies a client-side velocity interpolation (1.21.9 takes a single Vec3). */
+    public static void lerpMotion(Entity entity, Vec3 motion) {
+        McCompat.lerpMotion(entity, motion);
+    }
+
+    /** Local player display name (authlib 7+ uses record accessors). */
+    public static String profileName() {
+        LocalPlayer p = player();
+        return p == null ? "" : McCompat.profileName(p);
+    }
+
+    /** Resource-key path, resilient to 1.21.9+ {@code ResourceLocation}->{@code Identifier}. */
+    public static String resourcePath(net.minecraft.resources.ResourceKey<?> key) {
+        return key == null ? "" : McCompat.resourcePath(key);
+    }
+
+    /** True while a keyboard key is physically held (1.21.9 changed {@code isKeyDown}'s signature). */
+    public static boolean isKeyDown(int key) {
+        return inGame() && McCompat.isKeyDown(mc().getWindow(), key);
+    }
+
+    /** A namespaced id for a Step modifier (1.21.9 renamed {@code ResourceLocation} to {@code Identifier}). */
+    public static Object stepModifierId() { return McCompat.resourceId("phantom", "step_height"); }
+    public static void removeStepModifier(net.minecraft.world.entity.ai.attributes.AttributeInstance attribute) { McCompat.removeStepModifier(attribute); }
+    public static void addStepModifier(net.minecraft.world.entity.ai.attributes.AttributeInstance attribute, double amount) { McCompat.addStepModifier(attribute, amount); }
+
+    /** A block tag key (1.21.9 renamed {@code ResourceLocation} to {@code Identifier}). */
+    public static net.minecraft.tags.TagKey<net.minecraft.world.level.block.Block> blockTag(String ns, String path) {
+        return McCompat.blockTag(ns, path);
+    }
+
+    /** All registered block ids (era-typed; use {@link #blockIdPath(Object)} for the path). */
+    public static java.util.Set<?> blockIds() { return net.minecraft.core.registries.BuiltInRegistries.BLOCK.keySet(); }
+
+    /** The path component of a block registry id. */
+    public static String blockIdPath(Object id) { return McCompat.blockIdPath(id); }
+
     /** The hotbar slot the player currently holds ({@code inventory.selected} before 1.21.5). */
     public static int selectedSlot(LocalPlayer player) {
         return player == null ? 0 : McCompat.selectedSlot(player);
