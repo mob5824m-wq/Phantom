@@ -12,7 +12,6 @@ import java.util.List;
  * Safety/convenience: print (and log) a readable list of currently enabled Phantom features,
  * grouped by category, plus per-loader/profile context - useful for bug reports and for
  * checking which diagnostic tools (packet logging/delay/drop, crash logs...) are active.
- * One-shot; prints then disables itself.
  */
 public final class EnabledFeatures extends Module {
     public EnabledFeatures() { super("EnabledFeatures", "List currently enabled modules.", Category.MISC); }
@@ -24,7 +23,6 @@ public final class EnabledFeatures extends Module {
             PhantomClient.LOGGER.info(line);
             if (Mc.inGame()) Mc.message(line);
         }
-        setEnabled(false);   // one-shot
     }
 
     /** Multi-line report; one header per category plus indented module names. */

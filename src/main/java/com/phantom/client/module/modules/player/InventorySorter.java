@@ -10,9 +10,9 @@ import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Convenience: sort your own inventory once. Requires no container open; works on hotbar +
+ * Convenience: sort your own inventory. Requires no container open; works on hotbar +
  * main inventory, leaving armor/offhand untouched. Sorting runs locally on your own inventory
- * only (no other containers, no permission checks), then the module disables itself.
+ * only (no other containers, no permission checks). Toggle on to sort once.
  */
 public final class InventorySorter extends Module {
     private final ModeSetting order = mode("Order", "Name",
@@ -26,7 +26,7 @@ public final class InventorySorter extends Module {
         try { sort(); } catch (Exception e) {
             com.phantom.client.PhantomClient.LOGGER.warn("InventorySorter failed", e);
         }
-        setEnabled(false);   // one-shot convenience
+        // Re-enable toggles re-sort; turning it off changes nothing in your inventory.
     }
 
     /** Sort the player's inventory in place; returns silently when not safely applicable. */
