@@ -110,6 +110,7 @@ public final class ModuleManager {
         register(new ClickGuiModule());
         register(new NotificationsModule());
         register(new AntiCrash());
+        register(new CompatibilityChecks());
         register(new PacketLogger());
         register(new PacketDelay());
         register(new PacketDrop());

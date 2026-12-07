@@ -161,6 +161,24 @@ public final class HudElements {
         }
     }
 
+    /** JVM heap memory display: used / max, percentage, colour by pressure. */
+    public static final class Memory extends HudElement {
+        public Memory() { super("Memory", 8, 130, 110, 20); }
+
+        @Override public void render(GuiGraphics g, float partialTick) {
+            panel(g, this);
+            Runtime runtime = Runtime.getRuntime();
+            long usedMb = (runtime.totalMemory() - runtime.freeMemory()) / (1024L * 1024L);
+            long maxMb = runtime.maxMemory() / (1024L * 1024L);
+            float pct = maxMb > 0 ? Math.min(100.0F, usedMb * 100.0F / maxMb) : 0.0F;
+            String value = usedMb + "/" + maxMb + "MB " + Math.round(pct) + "%";
+            int color = pct > 85.0F ? 0xFFFF7B7B : pct > 60.0F ? 0xFFFFC44D : getColor();
+            Render2D.text(g, "MEM", getX() + 7, getY() + 6, tint(0xFF8A90A8), false);
+            Render2D.text(g, value, getX() + getWidth() - 7 - Render2D.textWidth(value),
+                    getY() + 6, tint(color), true);
+        }
+    }
+
     /** Simple north-up minimap: nearby players and living entities around the player. */
     public static final class Minimap extends HudElement {
         public Minimap() { super("Minimap", 8, 76, 96, 96); }

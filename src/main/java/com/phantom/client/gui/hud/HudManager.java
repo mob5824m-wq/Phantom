@@ -28,6 +28,7 @@ public final class HudManager {
         elements.add(new HudElements.Fps());
         elements.add(new HudElements.Ping());
         elements.add(new HudElements.Cps());
+        elements.add(new HudElements.Memory());
         elements.add(new HudElements.Coordinates());
         elements.add(new HudElements.Keystrokes());
         elements.add(new HudElements.Armor());
@@ -101,6 +102,7 @@ public final class HudManager {
         elements.add(new HudElements.Fps());
         elements.add(new HudElements.Ping());
         elements.add(new HudElements.Cps());
+        elements.add(new HudElements.Memory());
         elements.add(new HudElements.Coordinates());
         elements.add(new HudElements.Keystrokes());
         elements.add(new HudElements.Armor());
