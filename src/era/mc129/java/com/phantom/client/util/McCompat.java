@@ -1,5 +1,6 @@
 package com.phantom.client.util;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -23,7 +24,7 @@ import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Era implementation of the version-varying {@link Mc} shortcuts for Minecraft 1.21.9-1.21.11.
+ * Era implementation of the version-varying {@link Mc} shortcuts for Minecraft 1.21.9-1.21.10.
  * Every loader build compiles exactly one era of this class; {@link Mc} delegates to it so the
  * shared module code stays identical across versions.
  */
@@ -133,21 +134,21 @@ final class McCompat {
     }
     static void lerpMotion(Entity entity, Vec3 motion) { entity.lerpMotion(motion); }
     static String profileName(LocalPlayer player) { return player.getGameProfile().name(); }
-    static String resourcePath(net.minecraft.resources.ResourceKey<?> key) { return key.identifier().getPath(); }
+    static String resourcePath(net.minecraft.resources.ResourceKey<?> key) { return key.location().getPath(); }
     static boolean isKeyDown(com.mojang.blaze3d.platform.Window window, int key) {
         return InputConstants.isKeyDown(window, key);
     }
-    static Object resourceId(String ns, String path) { return net.minecraft.resources.Identifier.fromNamespaceAndPath(ns, path); }
+    static Object resourceId(String ns, String path) { return net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(ns, path); }
     static net.minecraft.tags.TagKey<net.minecraft.world.level.block.Block> blockTag(String ns, String path) {
-        return net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.BLOCK, net.minecraft.resources.Identifier.fromNamespaceAndPath(ns, path));
+        return net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.BLOCK, net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(ns, path));
     }
-    static String blockIdPath(Object id) { return ((net.minecraft.resources.Identifier) id).getPath(); }
+    static String blockIdPath(Object id) { return ((net.minecraft.resources.ResourceLocation) id).getPath(); }
     static void removeStepModifier(net.minecraft.world.entity.ai.attributes.AttributeInstance attribute) {
-        attribute.removeModifier((net.minecraft.resources.Identifier) resourceId("phantom", "step_height"));
+        attribute.removeModifier((net.minecraft.resources.ResourceLocation) resourceId("phantom", "step_height"));
     }
     static void addStepModifier(net.minecraft.world.entity.ai.attributes.AttributeInstance attribute, double amount) {
         attribute.addTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(
-                (net.minecraft.resources.Identifier) resourceId("phantom", "step_height"), amount,
+                (net.minecraft.resources.ResourceLocation) resourceId("phantom", "step_height"), amount,
                 net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE));
     }
 

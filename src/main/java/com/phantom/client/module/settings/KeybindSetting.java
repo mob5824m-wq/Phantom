@@ -2,6 +2,7 @@ package com.phantom.client.module.settings;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
+import com.phantom.client.util.Mc;
 import org.lwjgl.glfw.GLFW;
 
 /** A GLFW key code, -1 meaning unbound. */

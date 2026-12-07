@@ -5,7 +5,7 @@ import net.minecraft.network.protocol.Packet;
 
 /** Fired for selected outbound packets; used by Blink and NoFall. */
 public final class PacketEvent implements Cancellable {
-    private static boolean bypass;
+    private static volatile boolean bypass;
 
     private final Packet<?> packet;
     private final Direction direction;

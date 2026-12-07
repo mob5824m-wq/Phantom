@@ -7,10 +7,10 @@ import com.phantom.client.config.ConfigManager;
 import com.phantom.client.module.Category;
 import com.phantom.client.module.Module;
 import com.phantom.client.module.settings.*;
+import com.phantom.client.util.Mc;
 import com.phantom.client.util.Render2D;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 

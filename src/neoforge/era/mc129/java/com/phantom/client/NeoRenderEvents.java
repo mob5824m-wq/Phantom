@@ -12,7 +12,7 @@ import org.joml.Matrix4f;
 import static com.phantom.client.PhantomClient.EVENTS;
 
 /**
- * NeoForge render-event bridges for Minecraft 1.21.9-1.21.11. NeoForge 21.9 moved camera and
+ * NeoForge render-event bridges for Minecraft 1.21.9-1.21.10. NeoForge 21.9 moved camera and
  * delta-tracker access off {@code RenderLevelStageEvent.AfterLevel}, so those come from the client.
  */
 public final class NeoRenderEvents {
