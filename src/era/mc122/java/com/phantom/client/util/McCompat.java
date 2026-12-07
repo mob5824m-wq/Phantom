@@ -29,6 +29,9 @@ import net.minecraft.world.item.ItemStack;
  */
 final class McCompat {
     private McCompat() {}
+    /** Current Minecraft version name (field was renamed in newer lines). */
+    static String minecraftVersion() { return net.minecraft.SharedConstants.VERSION_STRING; }
+
 
     /**
      * A write-through {@link PlayerInput} view over the vanilla {@link ClientInput}. Jump and sneak

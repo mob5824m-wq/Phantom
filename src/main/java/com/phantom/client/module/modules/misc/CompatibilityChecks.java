@@ -66,7 +66,7 @@ public final class CompatibilityChecks extends Module {
     }
 
     private static String minecraftVersion() {
-        try { return net.minecraft.SharedConstants.VERSION_STRING; }
+        try { return Mc.minecraftVersion(); }
         catch (Throwable t) { return "unknown"; }
     }
 

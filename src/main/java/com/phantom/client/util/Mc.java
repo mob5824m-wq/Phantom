@@ -94,6 +94,9 @@ public final class Mc {
     }
 
     /** The lowest buildable Y of {@code level} ({@code getMinBuildHeight} before 1.21.2). */
+    /** Current Minecraft version name, resilient to per-line field/API renames. */
+    public static String minecraftVersion() { return McCompat.minecraftVersion(); }
+
     public static int minBuildHeight() {
         ClientLevel level = level();
         return level == null ? 0 : McCompat.minBuildHeight(level);

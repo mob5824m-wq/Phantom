@@ -31,6 +31,9 @@ import net.minecraft.world.phys.Vec3;
  */
 final class McCompat {
     private McCompat() {}
+    /** Current Minecraft version name (field was renamed in newer lines). */
+    static String minecraftVersion() { return net.minecraft.SharedConstants.getCurrentVersion().name(); }
+
 
     /**
      * A write-through {@link PlayerInput} view over the vanilla {@link ClientInput}. Jump and sneak

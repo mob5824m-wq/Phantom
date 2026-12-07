@@ -75,6 +75,7 @@ public final class ModuleManager {
         register(new AutoFish());
         register(new ChestStealer());
         register(new InventoryCleaner());
+        register(new InventorySorter());
         register(new ItemScroller());
         register(new Freecam());
         register(new NameProtect());
