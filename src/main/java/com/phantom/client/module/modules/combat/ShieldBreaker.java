@@ -40,7 +40,7 @@ public final class ShieldBreaker extends Module {
 
         int axeSlot = findAxe(player);
         if (axeSlot < 0 && axeOnly.getValue()) return;
-        if (axeSlot >= 0 && player.getInventory().selected != axeSlot) Mc.swapSlot(axeSlot);
+        if (axeSlot >= 0 && Mc.selectedSlot(player) != axeSlot) Mc.swapSlot(axeSlot);
 
         float[] rotations = Mc.rotationsTo(target);
         Mc.smoothRotate(rotations[0], rotations[1], 45.0F);

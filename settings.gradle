@@ -5,9 +5,10 @@ pluginManagement {
         maven { url = 'https://maven.neoforged.net/releases' }
     }
     // The NeoGradle version depends on the target Minecraft version: -Pmc selects it
-    // (default 1.21.1, matching the historical 7.0.170 line).
+    // (default 1.21.1, matching the historical 7.0.170 line). 1.21.10+ and 26.x need the
+    // newer line — 7.0.x fails in neoFormInject for those versions.
     def mc = providers.gradleProperty('mc').getOrElse('1.21.1').toString()
-    def neoGradleVersion = mc.startsWith('26.') ? '7.1.39' : '7.0.170'
+    def neoGradleVersion = mc.startsWith('26.') || mc in ['1.21.10', '1.21.11'] ? '7.1.39' : '7.0.170'
     plugins {
         id 'net.neoforged.gradle.userdev' version neoGradleVersion
     }

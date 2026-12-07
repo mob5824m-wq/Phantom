@@ -4,9 +4,12 @@ pluginManagement {
         gradlePluginPortal()
     }
     // The loom version depends on the target Minecraft version: -Pmc selects it (default 1.21.1).
-    // MC 1.21.x builds with the historical loom line; the 26.x line needs a recent loom.
+    // MC <= 1.21.8 builds with the historical loom line; 1.21.9+ Fabric API jars demand loom 1.11.7+,
+    // and the 26.x line needs a recent loom (and newer Gradle).
     def mc = providers.gradleProperty('mc').getOrElse('1.21.1').toString()
-    def loomVersion = mc.startsWith('1.21') ? '1.10.5' : '1.19.7'
+    def loomVersion = mc.startsWith('26.') ? '1.19.7'
+            : mc in ['1.21.9', '1.21.10', '1.21.11'] ? '1.11.7'
+            : '1.10.5'
     plugins {
         id 'fabric-loom' version loomVersion
     }

@@ -44,8 +44,8 @@ public final class ItemScroller extends Module {
     private static void cycle(int direction) {
         LocalPlayer player = Mc.player();
         if (player == null) return;
-        int slot = Math.floorMod(player.getInventory().selected + direction, 9);
-        player.getInventory().selected = slot;
+        int slot = Math.floorMod(Mc.selectedSlot(player) + direction, 9);
+        Mc.setSelectedSlot(player, slot);
         Mc.send(new ServerboundSetCarriedItemPacket(slot));
     }
 

@@ -43,7 +43,7 @@ public final class AutoBuild extends Module {
         if (player == null || level == null || Mc.gameMode() == null || player.isSpectator()) return;
         int slot = blockSlot(player);
         if (slot < 0) return;
-        if (player.getInventory().selected != slot) Mc.swapSlot(slot);
+        if (Mc.selectedSlot(player) != slot) Mc.swapSlot(slot);
 
         BlockPos target = nextPosition(player);
         if (target == null) { index = 0; return; }

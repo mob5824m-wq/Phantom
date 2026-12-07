@@ -116,7 +116,7 @@ public final class XRay extends Module {
         BlockPos center = Mc.player().blockPosition();
         int r = radius.getValue().intValue();
         for (int x = center.getX() - r; x <= center.getX() + r; x++) {
-            for (int y = Math.max(level.getMinBuildHeight(), center.getY() - r); y <= Math.min(level.getMaxBuildHeight() - 1, center.getY() + r); y++) {
+            for (int y = Math.max(Mc.minBuildHeight(), center.getY() - r); y <= Math.min(Mc.maxBuildHeight() - 1, center.getY() + r); y++) {
                 for (int z = center.getZ() - r; z <= center.getZ() + r; z++) {
                     BlockPos pos = new BlockPos(x, y, z);
                     BlockState state = level.getBlockState(pos);

@@ -38,7 +38,7 @@ public final class AutoArmor extends Module {
 
         for (int k = 0; k < SLOTS.length; k++) {
             EquipmentSlot slot = SLOTS[k];
-            ItemStack equipped = player.getInventory().armor.get(3 - k);
+            ItemStack equipped = player.getItemBySlot(slot);
             if (!equipped.isEmpty() && durabilityPercent(equipped) >= threshold.getValue()) continue;
 
             int bestSlot = -1;
@@ -68,7 +68,7 @@ public final class AutoArmor extends Module {
      * beats a pristine leather one. Ties are broken by durability percentage.
      */
     private static double protectionScore(ItemStack stack) {
-        int defense = stack.getItem() instanceof net.minecraft.world.item.ArmorItem armor ? armor.getDefense() : 0;
+        int defense = (int) Mc.armorDefense(stack);
         return defense * 100.0 + durabilityPercent(stack);
     }
 

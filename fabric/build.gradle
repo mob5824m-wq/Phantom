@@ -12,6 +12,7 @@ plugins {
 }
 
 def mcVersion = (findProperty('mc') ?: '1.21.1').toString()
+apply from: '../gradle/era.gradle'
 
 // Per-Minecraft-version toolchain: loom (newer MC needs a newer loom), Fabric loader,
 // Fabric API and the JDK the Minecraft version itself requires.
@@ -61,6 +62,11 @@ dependencies {
 }
 
 sourceSets.main.java.srcDir '../src/main/java'
+// Era source sets: version-varying client code (McCompat) lives in src/era/<era>/java and the
+// era-specific fabric mixin in src/era/<era>/fabric/java. Exactly one era is compiled per build
+// (see the era table in ../gradle/era.gradle), keeping src/main/java identical across versions.
+sourceSets.main.java.srcDir "../src/era/${eraFor(mcVersion)}/java"
+sourceSets.main.java.srcDir "../src/era/${eraFor(mcVersion)}/fabric/java"
 // Shared resources must be a real source-set directory: loom's mixin refmap service
 // only patches mixin configs it can see there. Without this, phantom.mixins.json is
 // missing from the jar and the shared mixins (PacketEvent/MotionEvent/AttackEvent

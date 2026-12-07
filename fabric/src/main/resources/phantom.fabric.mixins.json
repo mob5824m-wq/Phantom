@@ -6,7 +6,7 @@
     "KeyboardHandlerMixin",
     "MouseHandlerMixin",
     "GameRendererMixin",
-    "LocalPlayerMixin",
+    "KeyboardInputMixin",
     "InteractionMixin",
     "LivingEntityRendererMixin",
     "EntityRendererMixin",

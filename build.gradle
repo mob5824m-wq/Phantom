@@ -6,6 +6,8 @@ plugins {
     id 'net.neoforged.gradle.userdev'
 }
 
+apply from: 'gradle/era.gradle'
+
 // Per-Minecraft-version support: -Pmc=<version> builds the NeoForge mod against another MC line.
 // The default (no -Pmc) stays 1.21.1 exactly as before, so CI, tests and dev workflows are unchanged.
 //
@@ -53,6 +55,11 @@ java {
 }
 
 sourceSets.main.java.srcDir "src/neoforge/java"
+// Era source sets: the version-varying shared client code (McCompat) and the NeoForge render
+// bridges that change shape per NeoForge line. Exactly one era compiles per build.
+def era = eraFor(mcVersion.toString())
+sourceSets.main.java.srcDir "src/era/${era}/java"
+sourceSets.main.java.srcDir "src/neoforge/era/${era}/java"
 
 runs {
     configureEach {

@@ -1,30 +1,30 @@
 package com.phantom.client.util;
 
-import com.phantom.client.event.events.PacketEvent;
+import com.phantom.client.PhantomClient;
+import com.phantom.client.event.events.MovementInputUpdateEvent;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
-import net.minecraft.client.player.Input;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
-import net.minecraft.network.protocol.game.ServerboundPlayerInputPacket;
-import net.minecraft.world.Container;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.ai.attributes.AttributeModifier;
-import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
-/** Safe shortcuts for common client-side Minecraft operations. */
+/**
+ * Safe shortcuts for common client-side Minecraft operations.
+ *
+ * <p>Minecraft reshapes these APIs between releases, so every call that varies per version
+ * delegates to {@link McCompat}: each loader build compiles exactly one era implementation
+ * (see {@code src/era/<era>/java}) and this class stays identical across versions.
+ */
 public final class Mc {
     private Mc() {}
 
@@ -35,9 +35,7 @@ public final class Mc {
 
     public static boolean inGame() { return mc().level != null && mc().player != null && mc().gameMode != null; }
 
-    // ── Version-stable accessors ────────────────────────────────────────────────
-    // These wrap the client APIs that changed shape between Minecraft releases so modules stay
-    // identical across versions; the per-era implementations live in this class only.
+    // ── Version-varying accessors (implemented per era in McCompat) ─────────────
 
     /** A mutable view over the current player's movement input, or null when absent. */
     public static PlayerInput input() {
@@ -47,41 +45,43 @@ public final class Mc {
 
     /** A mutable view over {@code player}'s movement input, or null when absent. */
     public static PlayerInput inputOf(LocalPlayer player) {
-        if (player == null || player.input == null) return null;
-        Input raw = player.input;
-        return new PlayerInput() {
-            @Override public boolean jumping() { return raw.jumping; }
-            @Override public void setJumping(boolean value) { raw.jumping = value; }
-            @Override public boolean shiftKeyDown() { return raw.shiftKeyDown; }
-            @Override public void setShiftKeyDown(boolean value) { raw.shiftKeyDown = value; }
-            @Override public float forwardImpulse() { return raw.forwardImpulse; }
-            @Override public void setForwardImpulse(float value) { raw.forwardImpulse = value; }
-            @Override public float leftImpulse() { return raw.leftImpulse; }
-            @Override public void setLeftImpulse(float value) { raw.leftImpulse = value; }
-            @Override public boolean hasForwardImpulse() { return raw.hasForwardImpulse(); }
-        };
+        return player == null ? null : McCompat.inputOf(player);
     }
 
-    /** Rebuilds a position move packet, preserving everything but the forced ground state. */
-    public static Packet<?> movePos(ServerboundMovePlayerPacket.Pos original, double x, double y, double z,
-                                    boolean onGround) {
-        return new ServerboundMovePlayerPacket.Pos(x, y, z, onGround);
+    /**
+     * Posts the movement-input event at the end of vanilla's input tick. Called by the input
+     * mixin; module writes land before the player consumes them.
+     */
+    public static void postMovementInput() {
+        LocalPlayer player = player();
+        PlayerInput input = inputOf(player);
+        if (player != null && input != null) {
+            PhantomClient.EVENTS.post(new MovementInputUpdateEvent(player, input));
+        }
     }
 
-    /** Rebuilds a position+rotation move packet, preserving everything but the ground state. */
-    public static Packet<?> movePosRot(ServerboundMovePlayerPacket.PosRot original, double x, double y, double z,
-                                       float yaw, float pitch, boolean onGround) {
-        return new ServerboundMovePlayerPacket.PosRot(x, y, z, yaw, pitch, onGround);
+    /** Rebuilds a position move packet, preserving the client's collision state. */
+    public static Packet<?> movePos(double x, double y, double z, boolean onGround) {
+        LocalPlayer player = player();
+        return player == null ? null : McCompat.movePos(player, x, y, z, onGround);
+    }
+
+    /** Rebuilds a position+rotation move packet, preserving the client's collision state. */
+    public static Packet<?> movePosRot(double x, double y, double z, float yaw, float pitch, boolean onGround) {
+        LocalPlayer player = player();
+        return player == null ? null : McCompat.movePosRot(player, x, y, z, yaw, pitch, onGround);
     }
 
     /** A ground-state-only move packet (no position, no rotation). */
     public static Packet<?> moveStatus(boolean onGround) {
-        return new ServerboundMovePlayerPacket.StatusOnly(onGround);
+        LocalPlayer player = player();
+        return player == null ? null : McCompat.moveStatus(player, onGround);
     }
 
     /** A rotation-only move packet. */
     public static Packet<?> moveRot(float yaw, float pitch, boolean onGround) {
-        return new ServerboundMovePlayerPacket.Rot(yaw, pitch, onGround);
+        LocalPlayer player = player();
+        return player == null ? null : McCompat.moveRot(player, yaw, pitch, onGround);
     }
 
     /**
@@ -90,46 +90,70 @@ public final class Mc {
      * float shape for callers.
      */
     public static Packet<?> playerInput(float strafe, float forward, boolean jump, boolean sneak) {
-        return new ServerboundPlayerInputPacket(strafe, forward, jump, sneak);
+        return McCompat.playerInput(strafe, forward, jump, sneak);
     }
 
-    /** The lowest buildable Y of {@code level} ({@code getMinBuildHeight} in 1.21.1). */
+    /** The lowest buildable Y of {@code level} ({@code getMinBuildHeight} before 1.21.2). */
     public static int minBuildHeight() {
         ClientLevel level = level();
-        return level == null ? 0 : level.getMinBuildHeight();
+        return level == null ? 0 : McCompat.minBuildHeight(level);
     }
 
-    /** One above the highest buildable Y of {@code level} ({@code getMaxBuildHeight} in 1.21.1). */
+    /** One above the highest buildable Y of {@code level} ({@code getMaxBuildHeight} before 1.21.2). */
     public static int maxBuildHeight() {
         ClientLevel level = level();
-        return level == null ? 0 : level.getMaxBuildHeight();
+        return level == null ? 0 : McCompat.maxBuildHeight(level);
     }
 
-    /** The client's frame/partial-tick tracker ({@code getTimer} in 1.21.1). */
-    public static DeltaTracker deltaTracker() {
-        return mc().getTimer();
-    }
+    /** The client's frame/partial-tick tracker ({@code getTimer} before 1.21.2). */
+    public static DeltaTracker deltaTracker() { return McCompat.deltaTracker(); }
 
     /** Creates a lightweight marker entity for camera/visual work, or null when unsupported. */
     public static Entity createMarker() {
         ClientLevel level = level();
-        return level == null ? null : EntityType.MARKER.create(level);
+        return level == null ? null : McCompat.createMarker(level);
     }
 
     /**
-     * The armor points of an armor stack: 1.21.2+ moved the value from {@code ArmorItem.getDefense()}
-     * to the item's attribute modifiers, which both eras expose through {@code forEachModifier}.
+     * The armor points of an armor stack: 1.21.2 moved the value from {@code ArmorItem.getDefense()}
+     * to the item's attribute modifiers, which both eras expose differently.
      */
     public static double armorDefense(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return 0.0;
-        double[] total = {0.0};
-        stack.forEachModifier(EquipmentSlotGroup.ANY, (attribute, modifier) -> {
-            if (attribute.is(Attributes.ARMOR) && modifier.operation() == AttributeModifier.Operation.ADD_VALUE) {
-                total[0] += modifier.amount();
-            }
-        });
-        return total[0];
+        return McCompat.armorDefense(stack);
     }
+
+    /** True when the stack is an equippable piece (armor in every Minecraft era). */
+    public static boolean isArmor(ItemStack stack) {
+        return !stack.isEmpty() && stack.get(DataComponents.EQUIPPABLE) != null;
+    }
+
+    /** The hotbar slot the player currently holds ({@code inventory.selected} before 1.21.5). */
+    public static int selectedSlot(LocalPlayer player) {
+        return player == null ? 0 : McCompat.selectedSlot(player);
+    }
+
+    /** Switches the held hotbar slot ({@code inventory.selected} write before 1.21.5). */
+    public static void setSelectedSlot(LocalPlayer player, int slot) {
+        if (player != null) McCompat.setSelectedSlot(player, slot);
+    }
+
+    /** Saves the current particle setting for a later {@link #restoreParticles(Object)}. */
+    public static Object captureParticles() { return McCompat.captureParticles(); }
+
+    /** Forces the minimal particle setting (the lightest option in every era). */
+    public static void setMinimalParticles() { McCompat.setMinimalParticles(); }
+
+    /** Restores a value saved by {@link #captureParticles()} across era-specific types. */
+    public static void restoreParticles(Object previous) { McCompat.restoreParticles(previous); }
+
+    /** Pushes a translate-to-point + scale transform onto the GUI's pose stack. */
+    public static void pushScale(GuiGraphics g, float px, float py, float scale) {
+        McCompat.pushScale(g, px, py, scale);
+    }
+
+    /** Pops a transform pushed by {@link #pushScale(GuiGraphics, float, float, float)}. */
+    public static void popScale(GuiGraphics g) { McCompat.popScale(g); }
 
     public static void send(Packet<?> packet) {
         if (packet != null && mc().getConnection() != null) mc().getConnection().send(packet);
@@ -148,7 +172,8 @@ public final class Mc {
     }
 
     public static void message(String text) {
-        if (player() != null) player().sendSystemMessage(Component.literal(text));
+        LocalPlayer player = player();
+        if (player != null) player.displayClientMessage(Component.literal(text), false);
     }
 
     public static Vec3 eye() { return player() == null ? Vec3.ZERO : player().getEyePosition(); }
@@ -238,7 +263,7 @@ public final class Mc {
     public static void swapSlot(int inventoryIndex) {
         LocalPlayer player = player();
         if (player == null || inventoryIndex < 0 || inventoryIndex > 8) return;
-        clickSlot(0, containerSlot(player.getInventory().selected), inventoryIndex, ClickType.SWAP);
+        clickSlot(0, containerSlot(selectedSlot(player)), inventoryIndex, ClickType.SWAP);
     }
 
     public static ItemStack heldItem() {

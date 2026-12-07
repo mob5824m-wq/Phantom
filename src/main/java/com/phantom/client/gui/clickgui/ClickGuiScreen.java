@@ -414,7 +414,7 @@ public final class ClickGuiScreen extends Screen {
         g.disableScissor();
 
         if (tooltip != null) {
-            g.renderTooltip(Minecraft.getInstance().font, Component.literal(tooltip), mouseX, mouseY + 18);
+            Render2D.tooltip(g, tooltip, mouseX, mouseY + 18);
         }
 
         if (maxScroll > 0) {

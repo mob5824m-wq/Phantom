@@ -62,6 +62,9 @@ jobs:
   # `jar` instead of `build`: the mod tests are 1.21.1-era and already run in the build job.
   neoforge:
     runs-on: ubuntu-latest
+    # 26.x has no official Mojang mappings yet, so those jobs are exploratory until a dedicated
+    # mapping pass; keep them non-blocking.
+    continue-on-error: ${{ startsWith(matrix.mc, '26.') }}
     strategy:
       fail-fast: false
       matrix:
@@ -84,6 +87,8 @@ jobs:
 
   fabric:
     runs-on: ubuntu-latest
+    # 26.x fails on the GLFW/mapping classpath setup until the dedicated 26.x pass; non-blocking.
+    continue-on-error: ${{ startsWith(matrix.mc, '26.') }}
     strategy:
       fail-fast: false
       # Every release PhantomMods.SUPPORTED lists and the fabric table in fabric/build.gradle covers

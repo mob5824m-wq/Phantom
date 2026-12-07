@@ -39,10 +39,7 @@ public final class TargetHud extends Module {
         int px = x.getValue().intValue();
         int py = y.getValue().intValue();
         float s = scale.getValue().floatValue();
-        g.pose().pushPose();
-        g.pose().translate(px, py, 0.0F);
-        g.pose().scale(s, s, 1.0F);
-        g.pose().translate(-px, -py, 0.0F);
+        Mc.pushScale(g, px, py, s);
 
         int width = 132;
         Render2D.roundRect(g, px, py, width, 46, 5, Render2D.withAlpha(0xFF000000, 150));
@@ -62,7 +59,7 @@ public final class TargetHud extends Module {
         g.fill(px + 6, py + 32, px + 6 + barWidth, py + 37, 0xFF333333);
         g.fill(px + 6, py + 32, px + 6 + (int) (barWidth * ratio), py + 37,
                 ratio < 0.3F ? 0xFFFF4444 : color.getValue());
-        g.pose().popPose();
+        Mc.popScale(g);
     }
 
     private static boolean isValid(Entity entity) {

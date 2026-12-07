@@ -37,7 +37,7 @@ public final class HudEditorScreen extends Screen {
         drawGrid(g, theme);
         HudManager manager = PhantomClient.hud();
         if (manager == null) return;
-        manager.render(g, Minecraft.getInstance().getTimer());
+        manager.render(g, Mc.deltaTracker());
         for (HudElement element : manager.getElements()) {
             if (element.isEnabled()) element.drawOutline(g, selectedElements.contains(element));
         }

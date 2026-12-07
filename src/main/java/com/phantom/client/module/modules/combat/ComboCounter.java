@@ -62,12 +62,9 @@ public final class ComboCounter extends Module {
         float s = scale.getValue().floatValue();
         String label = combo + " COMBO";
         int width = Render2D.textWidth(label) + 12;
-        g.pose().pushPose();
-        g.pose().translate(px, py, 0.0F);
-        g.pose().scale(s, s, 1.0F);
-        g.pose().translate(-px, -py, 0.0F);
+        Mc.pushScale(g, px, py, s);
         Render2D.roundRect(g, px, py, width, 18, 4, Render2D.withAlpha(0xFF000000, 140));
         Render2D.centeredText(g, label, px + width / 2.0F, py + 4, color.getValue(), true);
-        g.pose().popPose();
+        Mc.popScale(g);
     }
 }

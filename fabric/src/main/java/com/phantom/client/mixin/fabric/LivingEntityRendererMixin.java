@@ -13,8 +13,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LivingEntityRenderer.class)
 abstract class LivingEntityRendererMixin {
+    // 1.21.2+ renders from an EntityRenderState without an entity back-reference, so this legacy
+    // signature no longer exists there; require = 0 keeps those versions from crashing on apply
+    // (Chams' body-hiding is NeoForge-only until a state-based hook replaces this).
     @Inject(method = "render(Lnet/minecraft/world/entity/LivingEntity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
-            at = @At("HEAD"), cancellable = true)
+            at = @At("HEAD"), cancellable = true, require = 0)
     private void phantom$livingPre(LivingEntity entity, float yaw, float partialTick, PoseStack pose,
                                    MultiBufferSource buffers, int light, CallbackInfo ci) {
         LivingRenderEvent event = new LivingRenderEvent(entity);

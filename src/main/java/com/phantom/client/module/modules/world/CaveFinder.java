@@ -53,8 +53,8 @@ public final class CaveFinder extends Module {
         int r = radius.getValue().intValue();
         int limit = maxMarkers.getValue().intValue();
         for (int x = center.getX() - r; x <= center.getX() + r && markers.size() < limit; x += 2) {
-            for (int y = Math.max(level.getMinBuildHeight() + 1, center.getY() - r);
-                 y <= Math.min(level.getMaxBuildHeight() - 2, center.getY() + r) && markers.size() < limit; y += 2) {
+            for (int y = Math.max(Mc.minBuildHeight() + 1, center.getY() - r);
+                 y <= Math.min(Mc.maxBuildHeight() - 2, center.getY() + r) && markers.size() < limit; y += 2) {
                 for (int z = center.getZ() - r; z <= center.getZ() + r && markers.size() < limit; z += 2) {
                     BlockPos pos = new BlockPos(x, y, z);
                     if (isExposedCave(level, pos)) markers.add(pos);

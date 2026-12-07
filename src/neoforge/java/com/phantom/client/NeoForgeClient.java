@@ -3,8 +3,8 @@ package com.phantom.client;
 import com.phantom.client.config.ConfigManager;
 import com.phantom.client.event.events.*;
 import com.phantom.client.event.events.MovementInputUpdateEvent;
+import com.phantom.client.util.Mc;
 import net.minecraft.client.player.LocalPlayer;
-import net.neoforged.neoforge.common.util.TriState;
 import net.minecraft.client.Minecraft;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.Mod;
@@ -20,6 +20,8 @@ public final class NeoForgeClient {
         initialize(new ConfigManager(mc != null && mc.gameDirectory != null ? mc.gameDirectory.toPath()
                 : net.neoforged.fml.loading.FMLPaths.GAMEDIR.get()));
         NeoForge.EVENT_BUS.register(new EventBridge());
+        // The render-event shapes vary per NeoForge line; NeoRenderEvents has one era per build.
+        NeoForge.EVENT_BUS.register(new NeoRenderEvents());
     }
 
     public static final class EventBridge {
@@ -29,13 +31,6 @@ public final class NeoForgeClient {
         @SubscribeEvent public void onTick(ClientTickEvent.Pre event) { hooks.onClientTick(); }
         @SubscribeEvent public void onTickPost(ClientTickEvent.Post event) { hooks.onClientTickPost(); }
         @SubscribeEvent public void onGui(RenderGuiEvent.Post event) { hooks.onRenderGui(event.getGuiGraphics(), event.getPartialTick()); }
-        @SubscribeEvent public void onLevel(RenderLevelStageEvent event) {
-            if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
-                hooks.onRenderLevel(new Render3DEvent(event.getLevelRenderer(), event.getPoseStack(),
-                        event.getModelViewMatrix(), event.getProjectionMatrix(), event.getPartialTick(),
-                        event.getCamera(), event.getStage().toString()));
-            }
-        }
         @SubscribeEvent public void onKey(InputEvent.Key event) { hooks.onKey(event.getKey(), event.getAction()); }
         // InputEvent.MouseButton is abstract in NeoForge; the bus refuses to register for it.
         @SubscribeEvent public void onMouse(InputEvent.MouseButton.Pre event) { hooks.onMouse(event.getButton(), event.getAction()); }
@@ -55,29 +50,8 @@ public final class NeoForgeClient {
         }
         @SubscribeEvent public void onMovement(net.neoforged.neoforge.client.event.MovementInputUpdateEvent event) {
             if (event.getEntity() instanceof LocalPlayer player) {
-                EVENTS.post(new MovementInputUpdateEvent(player, event.getInput()));
+                EVENTS.post(new MovementInputUpdateEvent(player, Mc.inputOf(player)));
             }
-        }
-        @SubscribeEvent public void onLiving(RenderLivingEvent.Pre<?, ?> event) {
-            LivingRenderEvent render = new LivingRenderEvent(event.getEntity());
-            EVENTS.post(render);
-            if (render.isCancelled()) event.setCanceled(true);
-        }
-        @SubscribeEvent public void onNameTag(RenderNameTagEvent event) {
-            NameTagEvent name = new NameTagEvent(event.getEntity(), event.getOriginalContent());
-            name.setContent(event.getContent());
-            name.setVisibility(switch (event.canRender()) {
-                case TRUE -> NameTagEvent.Visibility.SHOW;
-                case FALSE -> NameTagEvent.Visibility.HIDE;
-                case DEFAULT -> NameTagEvent.Visibility.DEFAULT;
-            });
-            EVENTS.post(name);
-            event.setContent(name.getContent());
-            event.setCanRender(switch (name.visibility()) {
-                case SHOW -> TriState.TRUE;
-                case HIDE -> TriState.FALSE;
-                case DEFAULT -> TriState.DEFAULT;
-            });
         }
         @SubscribeEvent public void onOverlay(RenderBlockScreenEffectEvent event) {
             ScreenOverlayEvent overlay = new ScreenOverlayEvent(switch (event.getOverlayType()) {

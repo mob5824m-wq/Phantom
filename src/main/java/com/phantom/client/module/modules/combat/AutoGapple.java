@@ -65,7 +65,7 @@ public final class AutoGapple extends Module {
             return;
         }
         int from = Mc.containerSlot(inventorySlot);
-        int to = Mc.containerSlot(player.getInventory().selected);
+        int to = Mc.containerSlot(Mc.selectedSlot(player));
         Mc.clickSlot(containerId, from, 0, ClickType.PICKUP);
         Mc.clickSlot(containerId, to, 0, ClickType.PICKUP);
         Mc.clickSlot(containerId, from, 0, ClickType.PICKUP);

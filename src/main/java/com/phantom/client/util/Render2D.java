@@ -88,4 +88,22 @@ public final class Render2D {
     public static boolean contains(int x, int y, int px, int py, int width, int height) {
         return px >= x && px <= x + width && py >= y && py <= y + height;
     }
+
+    /**
+     * Draws a Phantom-styled tooltip. Vanilla's {@code renderTooltip} lost its simple
+     * {@code (Font, Component, int, int)} overload after 1.21.5, so the ClickGUI uses this
+     * instead — identical drawing primitives in every Minecraft version.
+     */
+    public static void tooltip(GuiGraphics g, String text, int x, int y) {
+        if (text == null || text.isEmpty()) return;
+        int width = textWidth(text) + 10;
+        int height = textHeight() + 6;
+        int screenWidth = g.guiWidth();
+        int screenHeight = g.guiHeight();
+        if (x + width > screenWidth) x = Math.max(0, screenWidth - width - 2);
+        if (y + height > screenHeight) y = Math.max(0, screenHeight - height - 2);
+        roundRect(g, x, y, width, height, 3, Render2D.withAlpha(0xFF0B0D14, 240));
+        roundOutline(g, x, y, width, height, 3, 1, 0xFF3A3F55);
+        g.drawString(Minecraft.getInstance().font, text, x + 5, y + 4, 0xFFE8EAF4, false);
+    }
 }
