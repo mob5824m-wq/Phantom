@@ -113,6 +113,9 @@ public final class ModuleManager {
         register(new NotificationsModule());
         register(new AntiCrash());
         register(new CompatibilityChecks());
+        register(new CrashLogs());
+        register(new UpdateNotices());
+        register(new EnabledFeatures());
         register(new PacketLogger());
         register(new PacketDelay());
         register(new PacketDrop());
