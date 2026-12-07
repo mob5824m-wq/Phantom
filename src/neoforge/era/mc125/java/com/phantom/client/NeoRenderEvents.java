@@ -1,19 +1,19 @@
 package com.phantom.client;
 
-import com.phantom.client.event.events.LivingRenderEvent;
 import com.phantom.client.event.events.NameTagEvent;
 import com.phantom.client.event.events.Render3DEvent;
 import net.minecraft.util.TriState;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import net.neoforged.neoforge.client.event.RenderLivingEvent;
 import net.neoforged.neoforge.client.event.RenderNameTagEvent;
 
 import static com.phantom.client.PhantomClient.EVENTS;
 
 /**
  * NeoForge render-event bridges for Minecraft 1.21.5. Same split-event shape as NeoForge 21.3,
- * but {@code TriState} moved to Minecraft's own {@code net.minecraft.util} package.
+ * but {@code TriState} moved to Minecraft's own {@code net.minecraft.util} package. NeoForge 21.5
+ * events carry render states without entities, so the living-render hook stays a 1.21-1.21.1
+ * capability.
  */
 public final class NeoRenderEvents {
     @SubscribeEvent public void onLevel(RenderLevelStageEvent event) {
@@ -22,12 +22,6 @@ public final class NeoRenderEvents {
                     event.getModelViewMatrix(), event.getProjectionMatrix(), event.getPartialTick(),
                     event.getCamera(), event.getStage().toString()));
         }
-    }
-
-    @SubscribeEvent public void onLiving(RenderLivingEvent.Pre<?, ?, ?> event) {
-        LivingRenderEvent render = new LivingRenderEvent(event.getEntity());
-        EVENTS.post(render);
-        if (render.isCancelled()) event.setCanceled(true);
     }
 
     @SubscribeEvent public void onNameTag(RenderNameTagEvent.CanRender event) {

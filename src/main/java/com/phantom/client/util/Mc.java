@@ -2,13 +2,13 @@ package com.phantom.client.util;
 
 import com.phantom.client.PhantomClient;
 import com.phantom.client.event.events.MovementInputUpdateEvent;
+import com.phantom.client.event.events.PacketEvent;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.world.entity.Entity;
@@ -123,9 +123,13 @@ public final class Mc {
         return McCompat.armorDefense(stack);
     }
 
-    /** True when the stack is an equippable piece (armor in every Minecraft era). */
+    /**
+     * True when the stack is an equippable piece (armor in every Minecraft era).
+     * The data component only exists from 1.21.2 on, so the check is per era.
+     */
     public static boolean isArmor(ItemStack stack) {
-        return !stack.isEmpty() && stack.get(DataComponents.EQUIPPABLE) != null;
+        if (stack == null || stack.isEmpty()) return false;
+        return McCompat.isArmor(stack);
     }
 
     /** The hotbar slot the player currently holds ({@code inventory.selected} before 1.21.5). */

@@ -28,11 +28,11 @@ public final class NoFall extends Module {
         if (player.onGround() || player.fallDistance <= threshold.getValue()) return;
         if (event.packet() instanceof ServerboundMovePlayerPacket.Pos pos) {
             event.setCancelled(true);
-            Mc.sendBypassed(new ServerboundMovePlayerPacket.Pos(pos.getX(player.getX()), pos.getY(player.getY()),
+            Mc.sendBypassed(Mc.movePos(pos.getX(player.getX()), pos.getY(player.getY()),
                     pos.getZ(player.getZ()), true));
         } else if (event.packet() instanceof ServerboundMovePlayerPacket.PosRot posRot) {
             event.setCancelled(true);
-            Mc.sendBypassed(new ServerboundMovePlayerPacket.PosRot(posRot.getX(player.getX()), posRot.getY(player.getY()),
+            Mc.sendBypassed(Mc.movePosRot(posRot.getX(player.getX()), posRot.getY(player.getY()),
                     posRot.getZ(player.getZ()), posRot.getYRot(player.getYRot()),
                     posRot.getXRot(player.getXRot()), true));
         } else if (event.packet() instanceof ServerboundMovePlayerPacket.StatusOnly) {

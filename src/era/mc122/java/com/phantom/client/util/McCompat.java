@@ -9,6 +9,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerInputPacket;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ParticleStatus;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -101,6 +102,11 @@ final class McCompat {
     static int selectedSlot(LocalPlayer player) { return player.getInventory().selected; }
 
     static void setSelectedSlot(LocalPlayer player, int slot) { player.getInventory().selected = slot; }
+
+    /** 1.21.2 renamed the equippable data component to EQUIPPABLE. */
+    static boolean isArmor(ItemStack stack) {
+        return stack.get(DataComponents.EQUIPPABLE) != null;
+    }
 
     static Object captureParticles() { return Minecraft.getInstance().options.particles().get(); }
 

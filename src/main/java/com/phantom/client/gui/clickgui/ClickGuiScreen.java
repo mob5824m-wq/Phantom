@@ -11,7 +11,6 @@ import com.phantom.client.module.settings.*;
 import com.phantom.client.util.Render2D;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -33,7 +32,7 @@ import java.util.Set;
  * Phantom's ClickGUI: a dark, animated panel with category navigation, search,
  * module toggles and expandable settings widgets.
  */
-public final class ClickGuiScreen extends Screen {
+public final class ClickGuiScreen extends PhantomScreen {
     private static final int PANEL_WIDTH = 700;
     private static final int PANEL_HEIGHT = 430;
     private static final int NAV_WIDTH = 116;
@@ -1106,8 +1105,8 @@ public final class ClickGuiScreen extends Screen {
     private int settingsLeft() { return panelX + PANEL_WIDTH - SETTINGS_WIDTH - 14; }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
+    protected Boolean phantomClick(double mouseX, double mouseY, int button) {
+        if (button != 0) return null;
         // A click elsewhere finishes text editing; string rows re-arm it below.
         textEditing = null;
         int mx = (int) mouseX;
@@ -1212,7 +1211,7 @@ public final class ClickGuiScreen extends Screen {
         }
 
         if (expandedModule != null && handleSettingClick(mx, my)) return true;
-        return super.mouseClicked(mouseX, mouseY, button);
+        return null;
     }
 
     private boolean handleSettingClick(int mx, int my) {
@@ -1262,7 +1261,7 @@ public final class ClickGuiScreen extends Screen {
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+    protected Boolean phantomDrag(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
         if (draggingPanel && button == 0) {
             panelX = (int) Math.max(0, Math.min(width - PANEL_WIDTH, mouseX - dragOffsetX));
             panelY = (int) Math.max(0, Math.min(height - PANEL_HEIGHT, mouseY - dragOffsetY));
@@ -1274,20 +1273,20 @@ public final class ClickGuiScreen extends Screen {
             return true;
         }
         if (draggingColor && colorPicker != null) {
-            float newHue = (float) Math.max(0.0, Math.min(1.0, (mouseX - (panelX + PANEL_WIDTH - 238)) / 200.0));
+            float newHue = (float) Math.max(0.0, Math.min(1.0, (mouseX - (panelX + PANEL_WIDTH - 238)) / 200.0F));
             int rgb = Color.HSBtoRGB(newHue, 1.0F, 1.0F) & 0xFFFFFF;
             colorPicker.setComponents(colorPicker.alpha(), (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
             return true;
         }
-        return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
+        return null;
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+    protected Boolean phantomRelease(double mouseX, double mouseY, int button) {
         draggingPanel = false;
         draggedSlider = null;
         draggingColor = false;
-        return super.mouseReleased(mouseX, mouseY, button);
+        return null;
     }
 
     @Override
@@ -1342,7 +1341,7 @@ public final class ClickGuiScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+    protected Boolean phantomKey(int keyCode, int scanCode, int modifiers) {
         if (blockPickerOpen) {
             if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
                 closeBlockPicker();
@@ -1431,11 +1430,11 @@ public final class ClickGuiScreen extends Screen {
             scrollTarget = 0;
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return null;
     }
 
     @Override
-    public boolean charTyped(char character, int modifiers) {
+    protected Boolean phantomChar(char character, int modifiers) {
         if (blockPickerOpen) {
             if (character >= ' ' && character != 127 && blockPickerQuery.length() < 48) {
                 blockPickerQuery += character;
@@ -1462,7 +1461,7 @@ public final class ClickGuiScreen extends Screen {
             }
             return true;
         }
-        return super.charTyped(character, modifiers);
+        return null;
     }
 
     @Override

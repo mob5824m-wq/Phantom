@@ -9,6 +9,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerInputPacket;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ParticleStatus;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -30,8 +31,10 @@ final class McCompat {
 
     /**
      * A write-through {@link PlayerInput} view over the vanilla {@link ClientInput}. Jump and sneak
-     * flags live on the immutable {@link Input} record (swapped on set); the movement impulses live
-     * in the {@code moveVector} Vec2 from 1.21.5 on.
+     * flags live on the immutable {@link Input} record (swapped on set). The movement impulses live
+     * in the protected {@code moveVector} with no public setter, so impulse writes map onto the
+     * directional flags of the public {@code keyPresses} record instead — vanilla recomputes the
+     * impulses from those flags on its next input tick, so module writes apply one tick later.
      */
     static PlayerInput inputOf(LocalPlayer player) {
         ClientInput raw = player.input;
@@ -49,13 +52,17 @@ final class McCompat {
                 raw.keyPresses = new Input(k.forward(), k.backward(), k.left(), k.right(),
                         k.jump(), value, k.sprint());
             }
-            @Override public float forwardImpulse() { return raw.moveVector.y; }
+            @Override public float forwardImpulse() { return raw.getMoveVector().y; }
             @Override public void setForwardImpulse(float value) {
-                raw.moveVector = new Vec2(raw.moveVector.x, value);
+                Input k = raw.keyPresses;
+                raw.keyPresses = new Input(value > 0.0F, value < 0.0F, k.left(), k.right(),
+                        k.jump(), k.shift(), k.sprint());
             }
-            @Override public float leftImpulse() { return raw.moveVector.x; }
+            @Override public float leftImpulse() { return raw.getMoveVector().x; }
             @Override public void setLeftImpulse(float value) {
-                raw.moveVector = new Vec2(value, raw.moveVector.y);
+                Input k = raw.keyPresses;
+                raw.keyPresses = new Input(k.forward(), k.backward(), value > 0.0F, value < 0.0F,
+                        k.jump(), k.shift(), k.sprint());
             }
             @Override public boolean hasForwardImpulse() { return raw.hasForwardImpulse(); }
         };
@@ -107,6 +114,11 @@ final class McCompat {
     static int selectedSlot(LocalPlayer player) { return player.getInventory().getSelectedSlot(); }
 
     static void setSelectedSlot(LocalPlayer player, int slot) { player.getInventory().setSelectedSlot(slot); }
+
+    /** 1.21.2+ exposes equippability as a data component. */
+    static boolean isArmor(ItemStack stack) {
+        return stack.get(DataComponents.EQUIPPABLE) != null;
+    }
 
     static Object captureParticles() { return Minecraft.getInstance().options.particles().get(); }
 

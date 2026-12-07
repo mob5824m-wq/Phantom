@@ -1,13 +1,11 @@
 package com.phantom.client;
 
-import com.phantom.client.event.events.LivingRenderEvent;
 import com.phantom.client.event.events.NameTagEvent;
 import com.phantom.client.event.events.Render3DEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.TriState;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import net.neoforged.neoforge.client.event.RenderLivingEvent;
 import net.neoforged.neoforge.client.event.RenderNameTagEvent;
 import org.joml.Matrix4f;
 
@@ -25,12 +23,6 @@ public final class NeoRenderEvents {
         EVENTS.post(new Render3DEvent(event.getLevelRenderer(), event.getPoseStack(),
                 event.getModelViewMatrix(), projection, event.getPartialTick(),
                 event.getCamera(), "AFTER_LEVEL"));
-    }
-
-    @SubscribeEvent public void onLiving(RenderLivingEvent.Pre<?, ?, ?> event) {
-        LivingRenderEvent render = new LivingRenderEvent(event.getEntity());
-        EVENTS.post(render);
-        if (render.isCancelled()) event.setCanceled(true);
     }
 
     @SubscribeEvent public void onNameTag(RenderNameTagEvent.CanRender event) {

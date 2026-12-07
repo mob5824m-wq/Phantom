@@ -73,6 +73,11 @@ final class McCompat {
         return stack.getItem() instanceof ArmorItem armor ? armor.getDefense() : 0.0;
     }
 
+    /** 1.21.1 has no equippable data component; the class check is the pre-existing behaviour. */
+    static boolean isArmor(ItemStack stack) {
+        return stack.getItem() instanceof ArmorItem;
+    }
+
     static int selectedSlot(LocalPlayer player) { return player.getInventory().selected; }
 
     static void setSelectedSlot(LocalPlayer player, int slot) { player.getInventory().selected = slot; }
