@@ -8,7 +8,7 @@ import org.lwjgl.glfw.GLFW;
 /** A GLFW key code, -1 meaning unbound. */
 public final class KeybindSetting extends Setting<Integer> {
     public KeybindSetting(String name, int value, String description) {
-        super(name, description, value);
+        super(name, description, value, value);
     }
 
     @Override protected Integer sanitize(Integer value) {

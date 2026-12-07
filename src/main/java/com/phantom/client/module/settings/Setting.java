@@ -10,18 +10,28 @@ import java.util.function.Consumer;
 public abstract class Setting<T> {
     private final String name;
     private final String description;
+    private final T defaultValue;
     private final List<Consumer<T>> listeners = new ArrayList<>();
     private T value;
 
-    protected Setting(String name, String description, T value) {
+    protected Setting(String name, String description, T value, T defaultValue) {
         this.name = name;
         this.description = description == null ? "" : description;
         this.value = value;
+        this.defaultValue = defaultValue;
     }
 
     public String getName() { return name; }
     public String getDescription() { return description; }
     public T getValue() { return value; }
+
+    /** Returns the default value for this setting. */
+    public T getDefault() { return defaultValue; }
+
+    /** Resets this setting to its default value. */
+    public void reset() {
+        setValue(defaultValue);
+    }
 
     public void setValue(T value) {
         T sanitized = sanitize(value);

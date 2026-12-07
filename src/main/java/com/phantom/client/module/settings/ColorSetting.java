@@ -6,7 +6,7 @@ import com.google.gson.JsonPrimitive;
 /** An ARGB colour setting (0xAARRGGBB). */
 public final class ColorSetting extends Setting<Integer> {
     public ColorSetting(String name, int value, String description) {
-        super(name, description, value);
+        super(name, description, value, value);
     }
 
     @Override protected Integer sanitize(Integer value) { return value == null ? getValue() : value; }

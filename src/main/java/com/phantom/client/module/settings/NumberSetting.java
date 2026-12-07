@@ -13,7 +13,7 @@ public final class NumberSetting extends Setting<Double> {
     private final boolean integer;
 
     public NumberSetting(String name, double value, double min, double max, double increment, boolean integer, String description) {
-        super(name, description, value);
+        super(name, description, value, value);
         this.min = min;
         this.max = Math.max(min, max);
         this.increment = increment > 0 ? increment : 1.0;

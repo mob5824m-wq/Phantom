@@ -327,7 +327,14 @@ public final class ClickGuiScreen extends PhantomScreen {
         drawToggle(g, x + width - 52, y + 40, enabled, theme);
         widgetBounds.put(new ToggleRef(module), new Rect(x + width - 54, y + 38, 34, 20));
 
-        int listTop = y + 72;
+        // Reset-to-defaults: restores every setting of this module to its original value.
+        int resetY = y + 68;
+        Render2D.roundRect(g, x + 12, resetY, width - 24, 22, 6, 0xFF232634);
+        Render2D.roundOutline(g, x + 12, resetY, width - 24, 22, 6, 1, 0xFF343849);
+        Render2D.centeredText(g, "Reset to defaults", x + width / 2.0F, resetY + 5, 0xFFD6D9E6, false);
+        widgetBounds.put(new ResetRef(module), new Rect(x + 12, resetY, width - 24, 22));
+
+        int listTop = y + 96;
         int listBottom = y + height - 8;
         int rowHeight = 43;
         int contentHeight = rowHeight * (module.getSettings().size() + 1) + 8;
@@ -1224,6 +1231,12 @@ public final class ClickGuiScreen extends PhantomScreen {
             textEditing = null;
             return true;
         }
+        Rect reset = widgetBounds.get(new ResetRef(module));
+        if (reset != null && reset.contains(mx, my)) {
+            module.resetToDefaults();
+            if (PhantomClient.config() != null) PhantomClient.config().saveSoon();
+            return true;
+        }
         for (Map.Entry<Object, Rect> entry : widgetBounds.entrySet()) {
             if (!(entry.getKey() instanceof Setting<?> setting)) continue;
             Rect rect = entry.getValue();
@@ -1518,4 +1531,5 @@ public final class ClickGuiScreen extends PhantomScreen {
 
     /** The per-module keybind ("macro") row in the settings panel. */
     private record KeybindRef(Module module) {}
+    private record ResetRef(Module module) {}
 }

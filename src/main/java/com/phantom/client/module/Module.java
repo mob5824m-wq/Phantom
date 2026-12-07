@@ -105,6 +105,11 @@ public abstract class Module {
         return setting;
     }
 
+    /** Reset every setting of this module back to the value it was created with. */
+    public void resetToDefaults() {
+        for (Setting<?> setting : settings) setting.reset();
+    }
+
     protected final BooleanSetting bool(String name, boolean value, String description) {
         return register(new BooleanSetting(name, value, description));
     }

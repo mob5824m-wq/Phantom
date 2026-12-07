@@ -6,7 +6,7 @@ import com.google.gson.JsonPrimitive;
 /** A true/false setting. */
 public final class BooleanSetting extends Setting<Boolean> {
     public BooleanSetting(String name, boolean value, String description) {
-        super(name, description, value);
+        super(name, description, value, value);
     }
 
     @Override protected Boolean sanitize(Boolean value) { return Boolean.TRUE.equals(value); }

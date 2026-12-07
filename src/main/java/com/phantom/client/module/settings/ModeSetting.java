@@ -11,9 +11,15 @@ public final class ModeSetting extends Setting<String> {
     private final List<String> modes;
 
     public ModeSetting(String name, String value, String[] modes, String description) {
-        super(name, description, modes != null && modes.length > 0 ? value : "");
+        super(name, description, initialMode(value, modes), initialMode(value, modes));
         this.modes = modes == null || modes.length == 0 ? List.of("") : List.copyOf(Arrays.asList(modes));
         if (!this.modes.contains(getValue())) setValue(this.modes.get(0));
+    }
+
+    /** The mode to start (and reset) at: the requested value if valid, else the first mode. */
+    private static String initialMode(String value, String[] modes) {
+        List<String> opts = modes == null || modes.length == 0 ? List.of("") : List.of(modes);
+        return opts.contains(value) ? value : opts.get(0);
     }
 
     @Override protected String sanitize(String value) {
