@@ -245,8 +245,66 @@ jobs:
               printf '::error title=Packager log (last 60 lines)::%s\n' "${line//%/%25}"
             done
           fi
-      - name: Bundle individual mod jars in <mod-loader>/<version>/ folders
-        if: runner.os == 'Linux'
+      - name: Upload installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: phantom-launcher-${{ runner.os }}
+          path: |
+            launcher/dist/*.deb
+            launcher/dist/*.rpm
+            launcher/dist/*.dmg
+            launcher/dist/*.pkg
+            launcher/dist/*.exe
+            launcher/dist/*.msi
+            launcher/dist/*.tar.gz
+            launcher/dist/*.zip
+            launcher/dist/*.jar
+            launcher/dist/mod-jars/*.jar
+            launcher/dist/run.sh
+            launcher/dist/run.bat
+          if-no-files-found: error
+      - name: Attach the installers to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |-
+          shopt -s nullglob
+          cd launcher/dist
+          files=(*.deb *.rpm *.dmg *.pkg *.exe *.msi *.tar.gz *.zip *.jar run.sh run.bat)
+          gh release create "${GITHUB_REF_NAME}" "${files[@]}" --verify-tag \
+            --title "Phantom Client ${GITHUB_REF_NAME}" \
+            --notes "Standalone mod jars (no Phantom launcher needed): download phantom-mod-jars-${GITHUB_REF_NAME}.zip, open the folder for your mod loader (fabric/, neoforge/, forge/) and Minecraft version, and drop the .jar into your Minecraft mods/ folder. Optional Phantom launcher installers (bundled Java 25 runtime + mod jars): Windows .exe/.msi, macOS .dmg/.pkg, Linux .deb/.rpm, or portable .tar.gz/.zip." \
+          || gh release upload "${GITHUB_REF_NAME}" "${files[@]}" --clobber
+
+  # Standalone mod-only release archive (no launcher required): organizes every individual
+  # built mod jar in folders first by mod loader (fabric/, neoforge/, forge/) and then by
+  # Minecraft version, so users can drop a jar straight into any Minecraft launcher's mods/ folder.
+  mod-jars:
+    needs: [build, neoforge, fabric, forge]
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Collect the NeoForge mod jars built above
+        uses: actions/download-artifact@v4
+        with:
+          pattern: phantom-neoforge-*
+          path: mods-dist
+          merge-multiple: true
+      - name: Collect the Fabric mod jars built above
+        uses: actions/download-artifact@v4
+        with:
+          pattern: phantom-fabric-*
+          path: mods-dist
+          merge-multiple: true
+      - name: Collect the Forge mod jar built above
+        uses: actions/download-artifact@v4
+        with:
+          pattern: phantom-forge-*
+          path: mods-dist
+          merge-multiple: true
+      - name: Organize standalone mod jars in <mod-loader>/<version>/ folders
         shell: bash
         run: |
           python3 - <<'PY'
@@ -278,48 +336,26 @@ jobs:
               raise SystemExit("No mod jars found to organize in mods-dist")
 
           ref = os.environ.get("GITHUB_REF_NAME", "dev").replace("/", "-")
-          archive = Path("launcher/dist") / f"phantom-mod-jars-{ref}.zip"
-          archive.parent.mkdir(parents=True, exist_ok=True)
+          archive = Path(f"phantom-mod-jars-{ref}.zip")
           with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as zf:
               for path in sorted(out_dir.rglob("*.jar")):
                   zf.write(path, path.relative_to(out_dir).as_posix())
-          print(f"Organized {copied} mod jars into {archive}")
+          print(f"Organized {copied} standalone mod jars into {archive}")
           PY
-      - name: Upload organized mod jars artifact
-        if: runner.os == 'Linux'
+      - name: Upload standalone mod jars artifact
         uses: actions/upload-artifact@v4
         with:
           name: phantom-mod-jars
           path: mod-jars-by-loader
           if-no-files-found: error
-      - name: Upload installers
-        uses: actions/upload-artifact@v4
-        with:
-          name: phantom-launcher-${{ runner.os }}
-          path: |
-            launcher/dist/*.deb
-            launcher/dist/*.rpm
-            launcher/dist/*.dmg
-            launcher/dist/*.pkg
-            launcher/dist/*.exe
-            launcher/dist/*.msi
-            launcher/dist/*.tar.gz
-            launcher/dist/*.zip
-            launcher/dist/*.jar
-            launcher/dist/mod-jars/*.jar
-            launcher/dist/run.sh
-            launcher/dist/run.bat
-          if-no-files-found: error
-      - name: Attach the installers to the release
+      - name: Attach standalone mod jars archive to the release
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |-
-          shopt -s nullglob
-          cd launcher/dist
-          files=(*.deb *.rpm *.dmg *.pkg *.exe *.msi *.tar.gz *.zip *.jar run.sh run.bat)
-          gh release create "${GITHUB_REF_NAME}" "${files[@]}" --verify-tag \
+          archive="phantom-mod-jars-${GITHUB_REF_NAME}.zip"
+          gh release create "${GITHUB_REF_NAME}" "${archive}" --verify-tag \
             --title "Phantom Client ${GITHUB_REF_NAME}" \
-            --notes "Installers for the Phantom launcher (bundled Java 25 runtime and Phantom mod jars for NeoForge, Fabric and Forge). Windows: .exe (per-user) or .msi. macOS: .dmg or .pkg (unsigned: right-click > Open the first time). Linux: .deb or .rpm. Portable: unpack the .tar.gz/.zip for your OS and start run.sh (run.bat on Windows), or keep phantom-launcher-<version>.jar, mod-jars/ and run.sh/run.bat together and start run.sh/run.bat (needs Java 21+, or Java 25+ for Minecraft 26.3). All individual mod jars for other launchers are packaged in phantom-mod-jars-${GITHUB_REF_NAME}.zip, organized in folders first by mod loader (fabric/, neoforge/, forge/) and then by Minecraft version." \
-          || gh release upload "${GITHUB_REF_NAME}" "${files[@]}" --clobber
+            --notes "Standalone mod jars (no Phantom launcher needed): download phantom-mod-jars-${GITHUB_REF_NAME}.zip, open the folder for your mod loader (fabric/, neoforge/, forge/) and Minecraft version, and drop the .jar into your Minecraft mods/ folder. Optional Phantom launcher installers (bundled Java 25 runtime + mod jars): Windows .exe/.msi, macOS .dmg/.pkg, Linux .deb/.rpm, or portable .tar.gz/.zip." \
+          || gh release upload "${GITHUB_REF_NAME}" "${archive}" --clobber
