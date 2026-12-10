@@ -19,18 +19,19 @@ public final class NeoForgeClient {
         Minecraft mc = Minecraft.getInstance();
         initialize(new ConfigManager(mc != null && mc.gameDirectory != null ? mc.gameDirectory.toPath()
                 : net.neoforged.fml.loading.FMLPaths.GAMEDIR.get()));
-        NeoForge.EVENT_BUS.register(new EventBridge());
-        // The render-event shapes vary per NeoForge line; NeoRenderEvents has one era per build.
-        NeoForge.EVENT_BUS.register(new NeoRenderEvents());
+        // The GUI/overlay subscriptions live in NeoRenderEvents too: the render-event payloads
+        // (graphics/overlay types) change shape between NeoForge lines, so they are era code.
+        EventBridge bridge = new EventBridge();
+        NeoForge.EVENT_BUS.register(bridge);
+        NeoForge.EVENT_BUS.register(new NeoRenderEvents(bridge.hooks));
     }
 
     public static final class EventBridge {
-        private final ClientHooks hooks = new ClientHooks();
+        final ClientHooks hooks = new ClientHooks();
 
         @SubscribeEvent public void onFrame(RenderFrameEvent.Pre event) { hooks.onFrame(event.getPartialTick()); }
         @SubscribeEvent public void onTick(ClientTickEvent.Pre event) { hooks.onClientTick(); }
         @SubscribeEvent public void onTickPost(ClientTickEvent.Post event) { hooks.onClientTickPost(); }
-        @SubscribeEvent public void onGui(RenderGuiEvent.Post event) { hooks.onRenderGui(event.getGuiGraphics(), event.getPartialTick()); }
         @SubscribeEvent public void onKey(InputEvent.Key event) { hooks.onKey(event.getKey(), event.getAction()); }
         // InputEvent.MouseButton is abstract in NeoForge; the bus refuses to register for it.
         @SubscribeEvent public void onMouse(InputEvent.MouseButton.Pre event) { hooks.onMouse(event.getButton(), event.getAction()); }
@@ -52,15 +53,6 @@ public final class NeoForgeClient {
             if (event.getEntity() instanceof LocalPlayer player) {
                 EVENTS.post(new MovementInputUpdateEvent(player, Mc.inputOf(player)));
             }
-        }
-        @SubscribeEvent public void onOverlay(RenderBlockScreenEffectEvent event) {
-            ScreenOverlayEvent overlay = new ScreenOverlayEvent(switch (event.getOverlayType()) {
-                case BLOCK -> ScreenOverlayEvent.OverlayType.BLOCK;
-                case FIRE -> ScreenOverlayEvent.OverlayType.FIRE;
-                case WATER -> ScreenOverlayEvent.OverlayType.WATER;
-            });
-            EVENTS.post(overlay);
-            if (overlay.isCancelled()) event.setCanceled(true);
         }
         @SubscribeEvent public void onChat(ClientChatReceivedEvent event) {
             ChatDisplayEvent chat = new ChatDisplayEvent(event.getMessage());

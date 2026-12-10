@@ -1,5 +1,7 @@
 package com.phantom.client;
 
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+
 /**
  * Fabric 1.21.9+ removed the {@code WorldRenderEvents} API in its render-pipeline rework and no
  * replacement shipped yet, so the world-render (Render3D) hooks stay unwired on these versions —
@@ -10,6 +12,6 @@ final class FabricRenderHook {
     private FabricRenderHook() {}
 
     static void register(PhantomClient.ClientHooks hooks) {
-        // No world-render events available on this era yet.
+        HudRenderCallback.EVENT.register(hooks::onRenderGui);
     }
 }

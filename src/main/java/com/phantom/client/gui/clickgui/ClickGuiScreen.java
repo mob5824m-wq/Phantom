@@ -106,7 +106,7 @@ public final class ClickGuiScreen extends PhantomScreen {
     }
 
     public void open() {
-        if (Minecraft.getInstance().screen != this) Minecraft.getInstance().setScreen(this);
+        if (Mc.screen() != this) Mc.setScreen(this);
     }
 
     public void openHudEditor() {
@@ -115,7 +115,7 @@ public final class ClickGuiScreen extends PhantomScreen {
 
     /** Consumes global key handling while the GUI is open; the screen already saw the key. */
     public boolean handleExternalKey(int key) {
-        return Minecraft.getInstance().screen == this;
+        return Mc.screen() == this;
     }
 
     public void tick(float delta) {

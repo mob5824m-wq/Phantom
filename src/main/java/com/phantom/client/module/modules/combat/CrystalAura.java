@@ -58,7 +58,7 @@ public final class CrystalAura extends Module {
             if (event.isCancelled()) return;
             Criticals.beforeAttack();
             Mc.gameMode().attack(player, crystal);
-            player.swing(InteractionHand.MAIN_HAND);
+            Mc.swingHand(player, InteractionHand.MAIN_HAND);
             return;
         }
 

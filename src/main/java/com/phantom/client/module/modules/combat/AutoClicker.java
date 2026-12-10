@@ -88,7 +88,7 @@ public final class AutoClicker extends Module {
                     Mc.gameMode().attack(player, target);
                 }
             }
-            player.swing(InteractionHand.MAIN_HAND);
+            Mc.swingHand(player, InteractionHand.MAIN_HAND);
         } else {
             Mc.gameMode().useItem(player, InteractionHand.MAIN_HAND);
         }

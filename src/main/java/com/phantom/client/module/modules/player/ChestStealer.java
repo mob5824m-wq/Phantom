@@ -27,7 +27,7 @@ public final class ChestStealer extends Module {
 
     @Override
     public void onTick() {
-        if (!Mc.inGame() || !(Mc.mc().screen instanceof AbstractContainerScreen<?> screen)) return;
+        if (!Mc.inGame() || !(Mc.screen() instanceof AbstractContainerScreen<?> screen)) return;
         if (!timer.tryUse(delay.getValue().longValue())) return;
         AbstractContainerMenu menu = screen.getMenu();
         for (Slot slot : menu.slots) {

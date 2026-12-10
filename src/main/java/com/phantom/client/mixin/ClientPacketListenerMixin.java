@@ -20,7 +20,7 @@ public abstract class ClientPacketListenerMixin {
     private void phantom$onMotion(ClientboundSetEntityMotionPacket packet, CallbackInfo ci) {
         Minecraft mc = Minecraft.getInstance();
         Entity self = mc.player;
-        if (self == null || packet.getId() != self.getId()) return;
+        if (self == null || Mc.motionEntityId(packet) != self.getId()) return;
         Vec3 motion = Mc.motionOf(packet);
         MotionEvent event = new MotionEvent(motion);
         PhantomClient.EVENTS.post(event);

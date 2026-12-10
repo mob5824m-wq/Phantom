@@ -33,7 +33,7 @@ public final class InventorySorter extends Module {
     public void sort() {
         LocalPlayer player = Mc.player();
         if (player == null || Mc.gameMode() == null) return;
-        if (Mc.mc().screen != null) return;                    // don't fight a container screen
+        if (Mc.screen() != null) return;                       // don't fight a container screen
         if (player.containerMenu != player.inventoryMenu) return;  // don't touch someone else's chest
 
         int containerId = player.inventoryMenu.containerId;

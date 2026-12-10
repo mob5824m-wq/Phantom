@@ -22,13 +22,13 @@ public final class ClickGuiModule extends Module {
         if (PhantomClient.config() != null && PhantomClient.config().isLoading()) return;
         ClickGuiScreen screen = PhantomClient.clickGui();
         if (screen == null) return;
-        Mc.mc().setScreen(screen);
+        Mc.setScreen(screen);
     }
 
     @Override
     protected void onDisable() {
-        if (closeOnDisable.getValue() && Mc.mc() != null && Mc.mc().screen instanceof ClickGuiScreen) {
-            Mc.mc().setScreen(null);
+        if (closeOnDisable.getValue() && Mc.mc() != null && Mc.screen() instanceof ClickGuiScreen) {
+            Mc.setScreen(null);
         }
     }
 }

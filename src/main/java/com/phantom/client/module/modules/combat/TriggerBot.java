@@ -54,7 +54,7 @@ public final class TriggerBot extends Module {
         timer.reset();
         Criticals.beforeAttack();
         Mc.gameMode().attack(player, target);
-        if (swing.getValue()) player.swing(InteractionHand.MAIN_HAND);
+        if (swing.getValue()) Mc.swingHand(player, InteractionHand.MAIN_HAND);
     }
 
     private Entity crosshairTarget(LocalPlayer player, double reach) {

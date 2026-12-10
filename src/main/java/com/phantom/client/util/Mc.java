@@ -6,11 +6,13 @@ import com.phantom.client.event.events.PacketEvent;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.inventory.ClickType;
@@ -34,6 +36,26 @@ public final class Mc {
     public static MultiPlayerGameMode gameMode() { return mc().gameMode; }
 
     public static boolean inGame() { return mc().level != null && mc().player != null && mc().gameMode != null; }
+
+    /**
+     * The screen currently shown, or null. Read through the era glue: 26.x moved the field
+     * from {@link Minecraft} onto its {@code Gui}.
+     */
+    public static Screen screen() { return McCompat.screen(); }
+
+    /** Shows a screen (null closes the current one), through the era glue. */
+    public static void setScreen(Screen screen) { McCompat.setScreen(screen); }
+
+    /**
+     * Plays the hand-swing animation. The one-arg {@code swing} was reshaped in 26.x, so the
+     * call is delegated to the era implementation.
+     */
+    public static void swingHand(LocalPlayer player, InteractionHand hand) {
+        if (player != null) McCompat.swingHand(player, hand);
+    }
+
+    /** True when the packet is the player's arm-swing packet (renamed in the 26.x line). */
+    public static boolean isSwingPacket(Packet<?> packet) { return McCompat.isSwingPacket(packet); }
 
     // ── Version-varying accessors (implemented per era in McCompat) ─────────────
 
@@ -151,9 +173,28 @@ public final class Mc {
         return McCompat.keyName(key);
     }
 
+    /** The entity id carried by a server motion packet (26.x converted it to a record). */
+    public static int motionEntityId(net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket packet) {
+        return McCompat.motionEntityId(packet);
+    }
+
     /** The velocity carried by a server motion packet (1.21.9+ uses a single Vec3). */
     public static Vec3 motionOf(net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket packet) {
         return McCompat.motionOf(packet);
+    }
+
+    /** Client-side weather helpers (26.x dropped ClientLevelData.isRaining/setRaining). */
+    public static boolean isRaining(ClientLevel level) {
+        return level != null && McCompat.isRaining(level);
+    }
+
+    public static void setRaining(ClientLevel level, boolean raining) {
+        if (level != null) McCompat.setRaining(level, raining);
+    }
+
+    /** Integrated server world seed, or null when unavailable (26.x moved it onto WorldGenSettings). */
+    public static Long worldSeed(net.minecraft.server.MinecraftServer server) {
+        return server == null ? null : McCompat.worldSeed(server);
     }
 
     /** Applies a client-side velocity interpolation (1.21.9 takes a single Vec3). */
@@ -238,7 +279,7 @@ public final class Mc {
 
     public static void message(String text) {
         LocalPlayer player = player();
-        if (player != null) player.displayClientMessage(Component.literal(text), false);
+        if (player != null) McCompat.sendMessage(player, Component.literal(text));
     }
 
     public static Vec3 eye() { return player() == null ? Vec3.ZERO : player().getEyePosition(); }
@@ -322,7 +363,7 @@ public final class Mc {
 
     public static void clickSlot(int containerId, int slot, int button, ClickType type) {
         LocalPlayer player = player();
-        if (player != null && gameMode() != null) gameMode().handleInventoryMouseClick(containerId, slot, button, type, player);
+        if (player != null && gameMode() != null) McCompat.clickSlot(containerId, slot, button, type, player);
     }
 
     public static void swapSlot(int inventoryIndex) {

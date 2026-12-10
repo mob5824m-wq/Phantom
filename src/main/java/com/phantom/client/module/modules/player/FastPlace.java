@@ -21,7 +21,7 @@ public final class FastPlace extends Module {
 
     @Override
     public void onTick() {
-        if (!Mc.inGame() || Mc.mc().screen != null) return;
+        if (!Mc.inGame() || Mc.screen() != null) return;
         if (!Mc.mc().options.keyUse.isDown() || !timer.tryUse(delay.getValue().longValue())) return;
         LocalPlayer player = Mc.player();
         if (player.isUsingItem()) return;

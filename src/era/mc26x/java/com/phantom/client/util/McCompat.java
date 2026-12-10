@@ -7,25 +7,37 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.ClientInput;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerInputPacket;
+import net.minecraft.network.protocol.game.ServerboundPunchPacket;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ParticleStatus;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Input;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.SwingAnimation;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 
 /**
  * Era implementation of the version-varying {@link Mc} shortcuts for Minecraft 26.1-26.3.
- * Placeholder that mirrors the 1.21.9-11 era: 26.x has no official Mojang mappings yet and its
- * builds are allowed to fail in CI, so this is revisited in a dedicated 26.x mapping pass.
+ * Minecraft 26 is unobfuscated (no official mappings are published) and reshaped its input,
+ * GUI and inventory APIs, so this era mirrors the 1.21.9-11 shape where unchanged and adapts
+ * the reworked APIs: the current screen lives on {@code Minecraft.gui}, {@code swing} takes a
+ * {@link SwingAnimation}, the swing packet was renamed and {@code ClickType} became
+ * {@code ContainerInput} (mapped by the era {@code ClickType} shim).
  * Every loader build compiles exactly one era of this class; {@link Mc} delegates to it so the
  * shared module code stays identical across versions.
  */
@@ -106,7 +118,7 @@ final class McCompat {
     static DeltaTracker deltaTracker() { return Minecraft.getInstance().getDeltaTracker(); }
 
     static Entity createMarker(ClientLevel level) {
-        return EntityType.MARKER.create(level, EntitySpawnReason.COMMAND);
+        return EntityTypes.MARKER.create(level, EntitySpawnReason.COMMAND);
     }
 
     static double armorDefense(ItemStack stack) {
@@ -133,14 +145,17 @@ final class McCompat {
     static String keyName(int key) {
         return InputConstants.getKey(new net.minecraft.client.input.KeyEvent(key, 0, 0)).getDisplayName().getString();
     }
+    static int motionEntityId(net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket packet) {
+        return packet.id();
+    }
     static Vec3 motionOf(net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket packet) {
-        return packet.getMovement();
+        return packet.movement();
     }
     static void lerpMotion(Entity entity, Vec3 motion) { entity.lerpMotion(motion); }
     static String profileName(LocalPlayer player) { return player.getGameProfile().name(); }
     static String resourcePath(net.minecraft.resources.ResourceKey<?> key) { return key.identifier().getPath(); }
     static boolean isKeyDown(com.mojang.blaze3d.platform.Window window, int key) {
-        return InputConstants.isKeyDown(window, key);
+        return InputConstants.isKeyDown(key);
     }
     static Object resourceId(String ns, String path) { return net.minecraft.resources.Identifier.fromNamespaceAndPath(ns, path); }
     static net.minecraft.tags.TagKey<net.minecraft.world.level.block.Block> blockTag(String ns, String path) {
@@ -166,6 +181,37 @@ final class McCompat {
         if (previous instanceof ParticleStatus status) {
             Minecraft.getInstance().options.particles().set(status);
         }
+    }
+
+    // ── Screen, swing, swing-packet and slot-click glue for the 26.x line ──────
+    // 26.x moved the current screen from Minecraft onto its Gui, reshaped the swing
+    // overload, renamed the swing packet and replaced ClickType with ContainerInput.
+
+    static Screen screen() { return Minecraft.getInstance().gui.screen(); }
+
+    static void setScreen(Screen screen) { Minecraft.getInstance().gui.setScreen(screen); }
+
+    static void swingHand(LocalPlayer player, InteractionHand hand) {
+        player.swing(hand, SwingAnimation.DEFAULT, false);
+    }
+
+    static boolean isSwingPacket(Packet<?> packet) { return packet instanceof ServerboundPunchPacket; }
+
+    static void sendMessage(LocalPlayer player, Component message) { player.sendSystemMessage(message); }
+
+    static boolean isRaining(ClientLevel level) { return level.isRaining(); }
+
+    static void setRaining(ClientLevel level, boolean raining) {
+        // 26.x drives client rain visuals directly through Level.setRainLevel/setThunderLevel.
+    }
+
+    static Long worldSeed(MinecraftServer server) {
+        return server.getWorldGenSettings() == null ? null : server.getWorldGenSettings().options().seed();
+    }
+
+    static void clickSlot(int containerId, int slot, int button, ClickType type, LocalPlayer player) {
+        MultiPlayerGameMode mode = Minecraft.getInstance().gameMode;
+        if (mode != null) mode.handleContainerInput(containerId, slot, button, type.toContainerInput(), player);
     }
 
     static void pushScale(GuiGraphics g, float px, float py, float scale) {

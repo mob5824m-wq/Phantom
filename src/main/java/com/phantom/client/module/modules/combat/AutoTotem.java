@@ -30,7 +30,7 @@ public final class AutoTotem extends Module {
         LocalPlayer player = Mc.player();
         if (player == null || mc == null || mc.level == null) return;
         // Only operate on the plain player inventory (or the inventory screen).
-        if (mc.screen != null && !(mc.screen instanceof InventoryScreen)) return;
+        if (!(Mc.screen() instanceof InventoryScreen)) return;
         if (player.getOffhandItem().getItem() == Items.TOTEM_OF_UNDYING) return;
         if (onlyWhenLow.getValue() && player.getHealth() > healthThreshold.getValue().floatValue()) return;
         if (!timer.tryUse(150L)) return;

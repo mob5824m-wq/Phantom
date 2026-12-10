@@ -30,7 +30,7 @@ public final class AntiAFK extends Module {
         step = (step + 1) % 4;
         float offset = step % 2 == 0 ? 3.0F : -3.0F;
         Mc.smoothRotate(player.getYRot() + offset, player.getXRot() + (step < 2 ? 1.0F : -1.0F), 4.0F);
-        if (swing.getValue() && step % 2 == 0) player.swing(InteractionHand.MAIN_HAND);
+        if (swing.getValue() && step % 2 == 0) Mc.swingHand(player, InteractionHand.MAIN_HAND);
         if (walk.getValue()) {
             float impulse = step % 2 == 0 ? 0.02F : -0.02F;
             Mc.send(Mc.playerInput(0.0F, impulse, false, false));

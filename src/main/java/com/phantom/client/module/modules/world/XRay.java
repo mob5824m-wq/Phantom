@@ -15,7 +15,6 @@ import com.phantom.client.util.Render3D;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.core.registries.Registries;
@@ -30,6 +29,14 @@ import java.util.List;
 /** Highlights ore blocks through walls and optionally forces full brightness. */
 public final class XRay extends Module {
     private static final TagKey<Block> COMMON_ORES = Mc.blockTag("c", "ores");
+    private static final TagKey<Block> COAL_ORES = Mc.blockTag("minecraft", "coal_ores");
+    private static final TagKey<Block> IRON_ORES = Mc.blockTag("minecraft", "iron_ores");
+    private static final TagKey<Block> COPPER_ORES = Mc.blockTag("minecraft", "copper_ores");
+    private static final TagKey<Block> GOLD_ORES = Mc.blockTag("minecraft", "gold_ores");
+    private static final TagKey<Block> DIAMOND_ORES = Mc.blockTag("minecraft", "diamond_ores");
+    private static final TagKey<Block> EMERALD_ORES = Mc.blockTag("minecraft", "emerald_ores");
+    private static final TagKey<Block> LAPIS_ORES = Mc.blockTag("minecraft", "lapis_ores");
+    private static final TagKey<Block> REDSTONE_ORES = Mc.blockTag("minecraft", "redstone_ores");
     private final BooleanSetting fullbright = bool("Fullbright", true, "Temporarily raise the gamma setting");
     private final ModeSetting detection = mode("Detection", "Tags + Names",
             new String[]{"Tags + Names", "Tags", "Names"}, "How ore blocks are identified");
@@ -179,10 +186,10 @@ public final class XRay extends Module {
         if (state == null || state.isAir()) return false;
         String selected = detection.getValue();
         boolean byTag = state.is(COMMON_ORES)
-                || state.is(BlockTags.COAL_ORES) || state.is(BlockTags.IRON_ORES)
-                || state.is(BlockTags.COPPER_ORES) || state.is(BlockTags.GOLD_ORES)
-                || state.is(BlockTags.DIAMOND_ORES) || state.is(BlockTags.EMERALD_ORES)
-                || state.is(BlockTags.LAPIS_ORES) || state.is(BlockTags.REDSTONE_ORES);
+                || state.is(COAL_ORES) || state.is(IRON_ORES)
+                || state.is(COPPER_ORES) || state.is(GOLD_ORES)
+                || state.is(DIAMOND_ORES) || state.is(EMERALD_ORES)
+                || state.is(LAPIS_ORES) || state.is(REDSTONE_ORES);
         String path = BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath();
         boolean byName = path.contains("ore") || path.endsWith("_ore") || path.startsWith("ore_");
         return (!"Names".equals(selected) && byTag) || (!"Tags".equals(selected) && byName);

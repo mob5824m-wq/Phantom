@@ -24,3 +24,11 @@ plugins {
 }
 
 rootProject.name = 'phantom-fabric'
+
+// MC 26.x ships unobfuscated (no Mojang mappings); set disableObfuscation before fabric-loom
+// applies and finalizes its extension property during configuration.
+if (providers.gradleProperty('mc').getOrElse('1.21.1').toString().startsWith('26.')) {
+    gradle.beforeProject { project ->
+        project.ext['fabric.loom.disableObfuscation'] = 'true'
+    }
+}

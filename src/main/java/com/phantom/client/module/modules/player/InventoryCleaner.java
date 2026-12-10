@@ -32,7 +32,7 @@ public final class InventoryCleaner extends Module {
 
     @Override
     public void onTick() {
-        if (!Mc.inGame() || Mc.mc().screen != null || !timer.tryUse(delay.getValue().longValue())) return;
+        if (!Mc.inGame() || Mc.screen() != null || !timer.tryUse(delay.getValue().longValue())) return;
         LocalPlayer player = Mc.player();
         for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
             if (protectHotbar.getValue() && slot == Mc.selectedSlot(player)) continue;

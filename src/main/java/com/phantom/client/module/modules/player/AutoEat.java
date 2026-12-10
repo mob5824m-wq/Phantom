@@ -27,7 +27,7 @@ public final class AutoEat extends Module {
 
     @Override
     public void onTick() {
-        if (!Mc.inGame() || Mc.mc().screen != null) return;
+        if (!Mc.inGame() || Mc.screen() != null) return;
         LocalPlayer player = Mc.player();
         if (player.getFoodData().getFoodLevel() > threshold.getValue() || player.isUsingItem()) return;
         if (!timer.tryUse(250L)) return;

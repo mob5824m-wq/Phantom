@@ -46,7 +46,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: phantom-neoforge-1.21.1
-          path: build/libs/phantom-neoforge-1.21.1-*.jar
+          path: |
+            build/libs/phantom-neoforge-1.21.1-*.jar
+            !build/libs/*-sources.jar
           if-no-files-found: error
 
       - name: Upload launcher classes
@@ -62,9 +64,6 @@ jobs:
   # `jar` instead of `build`: the mod tests are 1.21.1-era and already run in the build job.
   neoforge:
     runs-on: ubuntu-latest
-    # 26.x has no official Mojang mappings yet, so those jobs are exploratory until a dedicated
-    # mapping pass; keep them non-blocking.
-    continue-on-error: ${{ startsWith(matrix.mc, '26.') }}
     strategy:
       fail-fast: false
       matrix:
@@ -82,13 +81,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: phantom-neoforge-${{ matrix.mc }}
-          path: build/libs/phantom-neoforge-${{ matrix.mc }}-*.jar
+          path: |
+            build/libs/phantom-neoforge-${{ matrix.mc }}-*.jar
+            !build/libs/*-sources.jar
           if-no-files-found: error
 
   fabric:
     runs-on: ubuntu-latest
-    # 26.x fails on the GLFW/mapping classpath setup until the dedicated 26.x pass; non-blocking.
-    continue-on-error: ${{ startsWith(matrix.mc, '26.') }}
     strategy:
       fail-fast: false
       # Every release PhantomMods.SUPPORTED lists and the fabric table in fabric/build.gradle covers
@@ -100,14 +99,23 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          # MC 26.x uses Loom 1.19.7 + Gradle 9.8.0 (fabric/gradlew), which requires Gradle itself on JDK 25.
+          java-version: ${{ startsWith(matrix.mc, '26.') && '25' || '21' }}
       - uses: gradle/actions/setup-gradle@v3
       - name: Build Fabric mod
-        run: bash gradlew -p fabric -Pmc=${{ matrix.mc }} build --no-daemon --console=plain
+        run: |
+          if [[ "${{ matrix.mc }}" == 26.* ]]; then
+            bash fabric/gradlew -p fabric -Pmc=${{ matrix.mc }} build --no-daemon --console=plain
+          else
+            bash gradlew -p fabric -Pmc=${{ matrix.mc }} build --no-daemon --console=plain
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: phantom-fabric-${{ matrix.mc }}
-          path: fabric/build/libs/phantom-fabric-${{ matrix.mc }}-*.jar
+          path: |
+            fabric/build/libs/phantom-fabric-${{ matrix.mc }}-*.jar
+            !fabric/build/libs/*-sources.jar
+            !fabric/build/libs/*-dev.jar
           if-no-files-found: error
 
   forge:
@@ -237,6 +245,53 @@ jobs:
               printf '::error title=Packager log (last 60 lines)::%s\n' "${line//%/%25}"
             done
           fi
+      - name: Bundle individual mod jars in <mod-loader>/<version>/ folders
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, re, shutil, zipfile
+          from pathlib import Path
+
+          src = Path("mods-dist")
+          out_dir = Path("mod-jars-by-loader")
+          if out_dir.exists():
+              shutil.rmtree(out_dir)
+          out_dir.mkdir(parents=True)
+
+          pattern = re.compile(r"^phantom-(neoforge|fabric|forge)-([^-]+)-.*\.jar$")
+          copied = 0
+          for jar in sorted(src.rglob("*.jar")):
+              name = jar.name
+              if any(tag in name for tag in ("-sources.jar", "-javadoc.jar", "-dev.jar")):
+                  continue
+              m = pattern.match(name)
+              if not m:
+                  continue
+              loader, mc_version = m.group(1), m.group(2)
+              dest = out_dir / loader / mc_version / name
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copy2(jar, dest)
+              copied += 1
+
+          if copied == 0:
+              raise SystemExit("No mod jars found to organize in mods-dist")
+
+          ref = os.environ.get("GITHUB_REF_NAME", "dev").replace("/", "-")
+          archive = Path("launcher/dist") / f"phantom-mod-jars-{ref}.zip"
+          archive.parent.mkdir(parents=True, exist_ok=True)
+          with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+              for path in sorted(out_dir.rglob("*.jar")):
+                  zf.write(path, path.relative_to(out_dir).as_posix())
+          print(f"Organized {copied} mod jars into {archive}")
+          PY
+      - name: Upload organized mod jars artifact
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: phantom-mod-jars
+          path: mod-jars-by-loader
+          if-no-files-found: error
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:
@@ -263,8 +318,8 @@ jobs:
         run: |-
           shopt -s nullglob
           cd launcher/dist
-          files=(*.deb *.rpm *.dmg *.pkg *.exe *.msi *.tar.gz *.zip *.jar run.sh run.bat mod-jars/*.jar)
+          files=(*.deb *.rpm *.dmg *.pkg *.exe *.msi *.tar.gz *.zip *.jar run.sh run.bat)
           gh release create "${GITHUB_REF_NAME}" "${files[@]}" --verify-tag \
             --title "Phantom Client ${GITHUB_REF_NAME}" \
-            --notes "Installers for the Phantom launcher (bundled Java 25 runtime and Phantom mod jars for NeoForge, Fabric and Forge). Windows: .exe (per-user) or .msi. macOS: .dmg or .pkg (unsigned: right-click > Open the first time). Linux: .deb or .rpm. Portable: unpack the .tar.gz/.zip for your OS and start run.sh (run.bat on Windows), or keep phantom-launcher-<version>.jar, mod-jars/ and run.sh/run.bat together and start run.sh/run.bat (needs Java 21+, or Java 25+ for Minecraft 26.3). The mod jars themselves are attached too, for other launchers." \
+            --notes "Installers for the Phantom launcher (bundled Java 25 runtime and Phantom mod jars for NeoForge, Fabric and Forge). Windows: .exe (per-user) or .msi. macOS: .dmg or .pkg (unsigned: right-click > Open the first time). Linux: .deb or .rpm. Portable: unpack the .tar.gz/.zip for your OS and start run.sh (run.bat on Windows), or keep phantom-launcher-<version>.jar, mod-jars/ and run.sh/run.bat together and start run.sh/run.bat (needs Java 21+, or Java 25+ for Minecraft 26.3). All individual mod jars for other launchers are packaged in phantom-mod-jars-${GITHUB_REF_NAME}.zip, organized in folders first by mod loader (fabric/, neoforge/, forge/) and then by Minecraft version." \
           || gh release upload "${GITHUB_REF_NAME}" "${files[@]}" --clobber

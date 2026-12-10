@@ -25,14 +25,14 @@ public final class ItemScroller extends Module {
     }
 
     private void onScroll(MouseScrollEvent event) {
-        if (!Mc.inGame() || Mc.player().isSpectator() || Mc.mc().screen != null || Math.abs(event.getScrollDeltaY()) < 1.0E-6) return;
+        if (!Mc.inGame() || Mc.player().isSpectator() || Mc.screen() != null || Math.abs(event.getScrollDeltaY()) < 1.0E-6) return;
         cycle(event.getScrollDeltaY() > 0.0 ? -1 : 1);
         event.setCancelled(true);
     }
 
     @Override
     public void onTick() {
-        if (!Mc.inGame() || Mc.mc().screen != null) return;
+        if (!Mc.inGame() || Mc.screen() != null) return;
         boolean next = down(nextKey.getValue());
         boolean previous = down(previousKey.getValue());
         if (next && !nextHeld) cycle(1);

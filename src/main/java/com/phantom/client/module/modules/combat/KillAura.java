@@ -66,7 +66,7 @@ public final class KillAura extends Module {
             return;
         }
         // Do not fight (or spin the camera) while a GUI screen is open.
-        if (Mc.mc().screen != null) {
+        if (Mc.screen() != null) {
             currentTarget = null;
             return;
         }
@@ -94,7 +94,7 @@ public final class KillAura extends Module {
 
         Criticals.beforeAttack();
         Mc.gameMode().attack(player, target);
-        if (swing.getValue()) player.swing(InteractionHand.MAIN_HAND);
+        if (swing.getValue()) Mc.swingHand(player, InteractionHand.MAIN_HAND);
     }
 
     private Entity findTarget(LocalPlayer player, ClientLevel level) {

@@ -33,7 +33,7 @@ public final class AutoArmor extends Module {
         Minecraft mc = Mc.mc();
         LocalPlayer player = Mc.player();
         if (player == null || mc == null || mc.level == null) return;
-        if (mc.screen != null && !(mc.screen instanceof InventoryScreen)) return;
+        if (!(Mc.screen() instanceof InventoryScreen)) return;
         if (!timer.tryUse(150L)) return;
 
         for (int k = 0; k < SLOTS.length; k++) {

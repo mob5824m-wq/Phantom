@@ -1,15 +1,21 @@
 package com.phantom.client;
 
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.Identifier;
+
 /**
- * Fabric 1.21.9+ removed the {@code WorldRenderEvents} API in its render-pipeline rework and no
- * replacement shipped yet, so the world-render (Render3D) hooks stay unwired on these versions —
- * the 3D visual modules (Hitbox, Esp, Tracers, ...) are NeoForge-only there until a dedicated
- * pass adds a LevelRenderer mixin.
+ * Wires the era-appropriate Fabric HUD and world-render events to the shared client hooks.
+ * Minecraft 26.x replaced {@code HudRenderCallback} with {@link HudElementRegistry} (passing a
+ * {@code GuiGraphicsExtractor} wrapped into the era {@link GuiGraphics} shim). Fabric 1.21.9+
+ * removed {@code WorldRenderEvents}, so Render3D hooks stay unwired on Fabric for this era.
  */
 final class FabricRenderHook {
     private FabricRenderHook() {}
 
     static void register(PhantomClient.ClientHooks hooks) {
-        // No world-render events available on this era yet.
+        HudElementRegistry.addLast(
+                Identifier.fromNamespaceAndPath(PhantomClient.MOD_ID, "hud"),
+                (graphics, deltaTracker) -> hooks.onRenderGui(GuiGraphics.wrap(graphics), deltaTracker));
     }
 }

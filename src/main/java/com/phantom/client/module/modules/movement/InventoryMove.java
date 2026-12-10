@@ -70,7 +70,7 @@ public final class InventoryMove extends Module {
     }
 
     private static boolean containerOpen() {
-        return Mc.mc().screen instanceof AbstractContainerScreen<?>;
+        return Mc.screen() instanceof AbstractContainerScreen<?>;
     }
 
     private static float axis(int positiveKey, int negativeKey) {

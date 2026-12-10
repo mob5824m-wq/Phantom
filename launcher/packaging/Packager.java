@@ -135,7 +135,7 @@ public final class Packager {
                 Files.copy(jar, input.resolve(jar.getFileName()), StandardCopyOption.REPLACE_EXISTING);
             }
         }
-        Map<String, Path> bundled = bundleModJars ? collectModJars(modJars) : Map.of();
+        Map<String, List<Path>> bundled = bundleModJars ? collectModJars(modJars) : Map.of();
         if (requireModJars && (bundled.size() < 3)) {
             return fail("Not every mod jar was found to bundle (found " + (bundled.isEmpty() ? "none" : bundled.keySet())
                     + "). Build the NeoForge, Fabric and Forge jars or point --mod-jars at them.");
@@ -412,7 +412,7 @@ public final class Packager {
     }
 
     /** One jar per loader (any depth under the given folders), chosen like the launchers choose: by the metadata and classes inside it. */
-    private Map<String, Path> collectModJars(Path into) throws IOException {
+    private Map<String, List<Path>> collectModJars(Path into) throws IOException {
         List<Path> dirs = modJarDirs.isEmpty()
                 ? List.of(base.resolve("../build/libs"), base.resolve("../fabric/build/libs"), base.resolve("../forge/build/libs"))
                 : modJarDirs;
@@ -432,7 +432,7 @@ public final class Packager {
                 }
             }
         }
-        Map<String, Path> bundled = new LinkedHashMap<>();
+        Map<String, List<Path>> bundled = new LinkedHashMap<>();
         for (String loader : List.of("neoforge", "fabric", "forge")) {
             List<Path> found = candidates.get(loader);
             if (found == null || found.isEmpty()) {
@@ -440,10 +440,18 @@ public final class Packager {
                         + "; the installed launcher will report it missing until the Built jar is set.");
                 continue;
             }
-            Path jar = found.get(0);
-            Files.copy(jar, into.resolve(jar.getFileName()), StandardCopyOption.REPLACE_EXISTING);
-            bundled.put(loader, jar);
-            System.out.println("Bundling " + loader + " jar: " + jar);
+            List<Path> copied = new ArrayList<>();
+            Set<String> seenNames = new HashSet<>();
+            for (Path jar : found) {
+                String fileName = jar.getFileName().toString();
+                if (!seenNames.add(fileName)) {
+                    continue;
+                }
+                Files.copy(jar, into.resolve(fileName), StandardCopyOption.REPLACE_EXISTING);
+                copied.add(jar);
+                System.out.println("Bundling " + loader + " jar: " + jar);
+            }
+            bundled.put(loader, copied);
         }
         return bundled;
     }

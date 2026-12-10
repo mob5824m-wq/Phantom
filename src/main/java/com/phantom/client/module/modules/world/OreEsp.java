@@ -13,7 +13,6 @@ import com.phantom.client.util.Render3D;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -28,6 +27,14 @@ import java.util.List;
 /** Dedicated ore outline renderer with per-ore colours and tag filtering. */
 public final class OreEsp extends Module {
     private static final TagKey<Block> COMMON_ORES = Mc.blockTag("c", "ores");
+    private static final TagKey<Block> COAL_ORES = Mc.blockTag("minecraft", "coal_ores");
+    private static final TagKey<Block> IRON_ORES = Mc.blockTag("minecraft", "iron_ores");
+    private static final TagKey<Block> COPPER_ORES = Mc.blockTag("minecraft", "copper_ores");
+    private static final TagKey<Block> GOLD_ORES = Mc.blockTag("minecraft", "gold_ores");
+    private static final TagKey<Block> DIAMOND_ORES = Mc.blockTag("minecraft", "diamond_ores");
+    private static final TagKey<Block> EMERALD_ORES = Mc.blockTag("minecraft", "emerald_ores");
+    private static final TagKey<Block> LAPIS_ORES = Mc.blockTag("minecraft", "lapis_ores");
+    private static final TagKey<Block> REDSTONE_ORES = Mc.blockTag("minecraft", "redstone_ores");
     private final ModeSetting filter = mode("Filter", "All Ores", new String[]{"All Ores", "Coal", "Iron", "Copper", "Gold", "Diamond", "Emerald", "Lapis", "Redstone"},
             "Which ore tag to highlight");
     private final BooleanSetting corners = bool("Corners", true, "Draw corner accents");
@@ -81,14 +88,14 @@ public final class OreEsp extends Module {
         String selected = filter.getValue();
         if ("All Ores".equals(selected) && state.is(COMMON_ORES)) return true;
         boolean matched = switch (selected) {
-            case "Coal" -> state.is(BlockTags.COAL_ORES);
-            case "Iron" -> state.is(BlockTags.IRON_ORES);
-            case "Copper" -> state.is(BlockTags.COPPER_ORES);
-            case "Gold" -> state.is(BlockTags.GOLD_ORES);
-            case "Diamond" -> state.is(BlockTags.DIAMOND_ORES);
-            case "Emerald" -> state.is(BlockTags.EMERALD_ORES);
-            case "Lapis" -> state.is(BlockTags.LAPIS_ORES);
-            case "Redstone" -> state.is(BlockTags.REDSTONE_ORES);
+            case "Coal" -> state.is(COAL_ORES);
+            case "Iron" -> state.is(IRON_ORES);
+            case "Copper" -> state.is(COPPER_ORES);
+            case "Gold" -> state.is(GOLD_ORES);
+            case "Diamond" -> state.is(DIAMOND_ORES);
+            case "Emerald" -> state.is(EMERALD_ORES);
+            case "Lapis" -> state.is(LAPIS_ORES);
+            case "Redstone" -> state.is(REDSTONE_ORES);
             default -> false;
         };
         if (matched) return true;

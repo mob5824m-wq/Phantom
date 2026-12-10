@@ -37,7 +37,7 @@ public final class HudEditorModule extends Module {
     protected void onDisable() {
         HudManager manager = PhantomClient.hud();
         if (manager == null || !HudManager.EDITING) return;
-        if (Mc.mc() != null && Mc.mc().screen instanceof HudEditorScreen) {
+        if (Mc.mc() != null && Mc.screen() instanceof HudEditorScreen) {
             manager.toggleEditor();
         } else {
             HudManager.EDITING = false;

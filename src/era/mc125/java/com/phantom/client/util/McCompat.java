@@ -22,6 +22,11 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec2;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.multiplayer.MultiPlayerGameMode;
+import net.minecraft.network.protocol.game.ServerboundSwingPacket;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.inventory.ClickType;
 
 /**
  * Era implementation of the version-varying {@link Mc} shortcuts for Minecraft 1.21.5.
@@ -162,6 +167,37 @@ final class McCompat {
         }
     }
 
+
+    // ── Screen, swing, swing-packet and slot-click glue (stable pre-26.x signatures) ──
+
+    static Screen screen() { return Minecraft.getInstance().screen; }
+
+    static void setScreen(Screen screen) { Minecraft.getInstance().setScreen(screen); }
+
+    static void swingHand(LocalPlayer player, InteractionHand hand) { player.swing(hand); }
+
+    static boolean isSwingPacket(Packet<?> packet) { return packet instanceof ServerboundSwingPacket; }
+
+    static int motionEntityId(net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket packet) {
+        return packet.getId();
+    }
+
+    static void sendMessage(LocalPlayer player, net.minecraft.network.chat.Component message) {
+        player.displayClientMessage(message, false);
+    }
+
+    static boolean isRaining(ClientLevel level) { return level.getLevelData().isRaining(); }
+
+    static void setRaining(ClientLevel level, boolean raining) { level.getLevelData().setRaining(raining); }
+
+    static Long worldSeed(net.minecraft.server.MinecraftServer server) {
+        return server.getWorldData() == null ? null : server.getWorldData().worldGenOptions().seed();
+    }
+
+    static void clickSlot(int containerId, int slot, int button, ClickType type, LocalPlayer player) {
+        MultiPlayerGameMode mode = Minecraft.getInstance().gameMode;
+        if (mode != null) mode.handleInventoryMouseClick(containerId, slot, button, type, player);
+    }
     static void pushScale(GuiGraphics g, float px, float py, float scale) {
         g.pose().pushPose();
         g.pose().translate(px, py, 0.0F);

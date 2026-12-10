@@ -10,7 +10,6 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
-import net.minecraft.network.protocol.game.ServerboundSwingPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
 
@@ -46,7 +45,7 @@ public final class PacketDrop extends Module {
         if (movement.getValue() && packet instanceof ServerboundMovePlayerPacket) return true;
         if (actions.getValue() && packet instanceof ServerboundPlayerActionPacket) return true;
         if (commands.getValue() && packet instanceof ServerboundPlayerCommandPacket) return true;
-        if (swing.getValue() && packet instanceof ServerboundSwingPacket) return true;
+        if (swing.getValue() && Mc.isSwingPacket(packet)) return true;
         if (use.getValue() && (packet instanceof ServerboundUseItemPacket || packet instanceof ServerboundUseItemOnPacket)) return true;
         return false;
     }

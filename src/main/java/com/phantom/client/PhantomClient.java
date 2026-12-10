@@ -10,6 +10,7 @@ import com.phantom.client.gui.notification.NotificationManager;
 import com.phantom.client.module.Category;
 import com.phantom.client.module.Module;
 import com.phantom.client.module.ModuleManager;
+import com.phantom.client.util.Mc;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -115,7 +116,6 @@ public final class PhantomClient {
 
         public void onKey(int key, int action) {
             if (action != GLFW.GLFW_PRESS) return;
-            Minecraft mc = Minecraft.getInstance();
             if (key == panicKey) {
                 MODULES.disableAll();
                 if (notifications != null) notifications.push("Panic", "All modules disabled", Category.MISC.color());
@@ -123,7 +123,7 @@ public final class PhantomClient {
                 return;
             }
             if (key == clickGuiKey && clickGui != null) {
-                if (mc.screen == clickGui) clickGui.onClose();
+                if (Mc.screen() == clickGui) clickGui.onClose();
                 else clickGui.open();
                 return;
             }
@@ -133,14 +133,14 @@ public final class PhantomClient {
             if (clickGui != null && clickGui.handleExternalKey(key)) return;
             // A screen (chat, inventory, ...) owns the keyboard: module keybinds must not
             // fire while the player is typing, and raw input events stay gameplay-only.
-            if (mc.screen != null) return;
+            if (Mc.screen() != null) return;
             EVENTS.post(new KeyInputEvent(key, action));
             MODULES.onKey(key);
         }
 
         public void onMouse(int button, int action) {
             // Only gameplay clicks count towards CPS; clicks inside GUIs do not.
-            if (action == GLFW.GLFW_PRESS && hud != null && Minecraft.getInstance().screen == null) hud.registerClick(button);
+            if (action == GLFW.GLFW_PRESS && hud != null && Mc.screen() == null) hud.registerClick(button);
         }
 
         public void onLogout() {

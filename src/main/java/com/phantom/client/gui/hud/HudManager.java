@@ -3,6 +3,7 @@ package com.phantom.client.gui.hud;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.phantom.client.PhantomClient;
+import com.phantom.client.util.Mc;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphics;
@@ -70,7 +71,7 @@ public final class HudManager {
     public void render(GuiGraphics g, DeltaTracker deltaTracker) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
-        if (mc.screen != null && !(mc.screen instanceof HudEditorScreen)) return;
+        if (Mc.screen() != null && !(Mc.screen() instanceof HudEditorScreen)) return;
         float partial = deltaTracker == null ? 0.0F : deltaTracker.getGameTimeDeltaPartialTick(true);
         for (HudElement element : elements) {
             if (!element.isEnabled()) continue;
@@ -88,11 +89,11 @@ public final class HudManager {
     public void toggleEditor() {
         if (EDITING) {
             EDITING = false;
-            if (Minecraft.getInstance().screen instanceof HudEditorScreen) Minecraft.getInstance().setScreen(null);
+            if (Mc.screen() instanceof HudEditorScreen) Mc.setScreen(null);
             if (PhantomClient.config() != null) PhantomClient.config().save();
         } else {
             EDITING = true;
-            Minecraft.getInstance().setScreen(new HudEditorScreen());
+            Mc.setScreen(new HudEditorScreen());
         }
     }
 

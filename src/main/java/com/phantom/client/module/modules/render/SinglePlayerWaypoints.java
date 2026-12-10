@@ -66,7 +66,7 @@ public final class SinglePlayerWaypoints extends Module {
     public void onTick() {
         boolean addNow = Mc.isKeyDown(addKey.getValue());
         boolean removeNow = Mc.isKeyDown(removeKey.getValue());
-        if (singlePlayer() && Mc.mc().screen == null) {
+        if (singlePlayer() && Mc.screen() == null) {
             if (addNow && !addDown) {
                 Vec3 pos = Mc.player() == null ? null : Mc.player().position();
                 if (pos != null) add(name.getValue(), pos);

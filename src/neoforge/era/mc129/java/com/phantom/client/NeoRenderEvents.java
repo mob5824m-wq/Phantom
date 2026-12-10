@@ -1,5 +1,7 @@
 package com.phantom.client;
 
+import com.phantom.client.PhantomClient.ClientHooks;
+
 import com.phantom.client.event.events.NameTagEvent;
 import com.phantom.client.event.events.Render3DEvent;
 import net.minecraft.client.Minecraft;
@@ -8,6 +10,9 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.event.RenderNameTagEvent;
 import org.joml.Matrix4f;
+import net.neoforged.neoforge.client.event.RenderGuiEvent;
+import net.neoforged.neoforge.client.event.RenderBlockScreenEffectEvent;
+import com.phantom.client.event.events.ScreenOverlayEvent;
 
 import static com.phantom.client.PhantomClient.EVENTS;
 
@@ -16,6 +21,10 @@ import static com.phantom.client.PhantomClient.EVENTS;
  * delta-tracker access off {@code RenderLevelStageEvent.AfterLevel}, so those come from the client.
  */
 public final class NeoRenderEvents {
+    private final ClientHooks hooks;
+
+    public NeoRenderEvents(ClientHooks hooks) { this.hooks = hooks; }
+
     @SubscribeEvent public void onLevel(RenderLevelStageEvent.AfterLevel event) {
         Minecraft mc = Minecraft.getInstance();
         float partialTick = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
@@ -40,5 +49,21 @@ public final class NeoRenderEvents {
             case HIDE -> TriState.FALSE;
             case DEFAULT -> TriState.DEFAULT;
         });
+    }
+
+    // ── GUI/overlay bridges (era code: the event payload types vary per NeoForge line) ──
+
+    @SubscribeEvent public void onGui(RenderGuiEvent.Post event) {
+        hooks.onRenderGui(event.getGuiGraphics(), event.getPartialTick());
+    }
+
+    @SubscribeEvent public void onOverlay(RenderBlockScreenEffectEvent event) {
+        ScreenOverlayEvent overlay = new ScreenOverlayEvent(switch (event.getOverlayType()) {
+            case BLOCK -> ScreenOverlayEvent.OverlayType.BLOCK;
+            case FIRE -> ScreenOverlayEvent.OverlayType.FIRE;
+            case WATER -> ScreenOverlayEvent.OverlayType.WATER;
+        });
+        EVENTS.post(overlay);
+        if (overlay.isCancelled()) event.setCanceled(true);
     }
 }

@@ -54,11 +54,16 @@ repositories {
     mavenCentral()
 }
 
+def unobfuscated = mcVersion.startsWith('26.')
+
 dependencies {
     minecraft "com.mojang:minecraft:${mcVersion}"
-    mappings loom.officialMojangMappings()
-    modImplementation "net.fabricmc:fabric-loader:${tool.loader}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${tool.api}"
+    if (!unobfuscated) {
+        mappings loom.officialMojangMappings()
+    }
+    def depConfig = unobfuscated ? 'implementation' : 'modImplementation'
+    add(depConfig, "net.fabricmc:fabric-loader:${tool.loader}")
+    add(depConfig, "net.fabricmc.fabric-api:fabric-api:${tool.api}")
 }
 
 sourceSets.main.java.srcDir '../src/main/java'
