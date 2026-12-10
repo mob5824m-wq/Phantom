@@ -21,7 +21,7 @@ public final class AutoTool extends Module {
 
     @Override
     protected void onEnable() {
-        if (Mc.inGame()) originalSlot = Mc.player().getInventory().selected;
+        if (Mc.inGame()) originalSlot = Mc.selectedSlot(Mc.player());
     }
 
     @Override
@@ -41,10 +41,10 @@ public final class AutoTool extends Module {
                 bestSlot = slot;
             }
         }
-        if (bestSlot < 0 || (!allowDowngrade.getValue() && bestSlot == player.getInventory().selected)) return;
+        if (bestSlot < 0 || (!allowDowngrade.getValue() && bestSlot == Mc.selectedSlot(player))) return;
         float current = player.getMainHandItem().getDestroySpeed(state);
         if (!allowDowngrade.getValue() && current >= bestSpeed) return;
-        if (bestSlot != player.getInventory().selected) Mc.swapSlot(bestSlot);
+        if (bestSlot != Mc.selectedSlot(player)) Mc.swapSlot(bestSlot);
     }
 
     @Override

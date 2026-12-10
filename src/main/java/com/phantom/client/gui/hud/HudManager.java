@@ -3,6 +3,7 @@ package com.phantom.client.gui.hud;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.phantom.client.PhantomClient;
+import com.phantom.client.util.Mc;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphics;
@@ -16,6 +17,9 @@ import java.util.List;
 public final class HudManager {
     public static volatile boolean EDITING = false;
 
+    /** Bumped when default element sizes change; older layouts keep positions but adopt new sizes. */
+    private static final int LAYOUT_VERSION = 2;
+
     private final List<HudElement> elements = new ArrayList<>();
     private final Deque<Long> leftClicks = new ArrayDeque<>();
     private final Deque<Long> rightClicks = new ArrayDeque<>();
@@ -25,10 +29,12 @@ public final class HudManager {
         elements.add(new HudElements.Fps());
         elements.add(new HudElements.Ping());
         elements.add(new HudElements.Cps());
+        elements.add(new HudElements.Memory());
         elements.add(new HudElements.Coordinates());
         elements.add(new HudElements.Keystrokes());
         elements.add(new HudElements.Armor());
         elements.add(new HudElements.Potions());
+        elements.add(new HudElements.Minimap());
         elements.add(new HudElements.ModuleList(defaultScreenWidth() - 188, 8));
         HudElements.Target target = new HudElements.Target();
         target.setEnabled(false);
@@ -65,25 +71,29 @@ public final class HudManager {
     public void render(GuiGraphics g, DeltaTracker deltaTracker) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
-        if (mc.screen != null && !(mc.screen instanceof HudEditorScreen)) return;
+        if (Mc.screen() != null && !(Mc.screen() instanceof HudEditorScreen)) return;
         float partial = deltaTracker == null ? 0.0F : deltaTracker.getGameTimeDeltaPartialTick(true);
         for (HudElement element : elements) {
             if (!element.isEnabled()) continue;
-            g.pose().pushPose();
-            g.pose().translate(0, 0, 0);
-            element.render(g, partial);
-            g.pose().popPose();
+            float scale = element.getScale();
+            if (scale == 1.0F) {
+                element.render(g, partial);
+            } else {
+                // Scale element contents around its top-left corner; layout positions stay in unscaled space.
+                com.phantom.client.util.Mc.pushScale(g, element.getX(), element.getY(), scale);
+                try { element.render(g, partial); } finally { com.phantom.client.util.Mc.popScale(g); }
+            }
         }
     }
 
     public void toggleEditor() {
         if (EDITING) {
             EDITING = false;
-            if (Minecraft.getInstance().screen instanceof HudEditorScreen) Minecraft.getInstance().setScreen(null);
+            if (Mc.screen() instanceof HudEditorScreen) Mc.setScreen(null);
             if (PhantomClient.config() != null) PhantomClient.config().save();
         } else {
             EDITING = true;
-            Minecraft.getInstance().setScreen(new HudEditorScreen());
+            Mc.setScreen(new HudEditorScreen());
         }
     }
 
@@ -93,10 +103,12 @@ public final class HudManager {
         elements.add(new HudElements.Fps());
         elements.add(new HudElements.Ping());
         elements.add(new HudElements.Cps());
+        elements.add(new HudElements.Memory());
         elements.add(new HudElements.Coordinates());
         elements.add(new HudElements.Keystrokes());
         elements.add(new HudElements.Armor());
         elements.add(new HudElements.Potions());
+        elements.add(new HudElements.Minimap());
         elements.add(new HudElements.ModuleList(defaultScreenWidth() - 188, 8));
         HudElements.Target target = new HudElements.Target();
         target.setEnabled(false);
@@ -112,6 +124,7 @@ public final class HudManager {
     }
 
     public void saveLayout(JsonObject json) {
+        json.addProperty("layoutVersion", LAYOUT_VERSION);
         for (HudElement element : elements) {
             JsonObject entry = new JsonObject();
             element.save(entry);
@@ -121,9 +134,19 @@ public final class HudManager {
 
     public void loadLayout(JsonObject json) {
         if (json == null) return;
+        int version = json.has("layoutVersion") && json.get("layoutVersion").isJsonPrimitive()
+                ? json.get("layoutVersion").getAsInt() : 1;
         for (HudElement element : elements) {
             JsonElement entry = json.get(element.getName());
-            if (entry != null && entry.isJsonObject()) element.load(entry.getAsJsonObject());
+            if (entry != null && entry.isJsonObject()) {
+                JsonObject obj = entry.getAsJsonObject();
+                if (version < LAYOUT_VERSION) {
+                    // Pre-compact layout: keep the saved position/colour but adopt the new default size.
+                    obj.remove("width");
+                    obj.remove("height");
+                }
+                element.load(obj);
+            }
         }
     }
 }

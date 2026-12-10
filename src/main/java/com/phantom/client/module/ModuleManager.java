@@ -75,6 +75,7 @@ public final class ModuleManager {
         register(new AutoFish());
         register(new ChestStealer());
         register(new InventoryCleaner());
+        register(new InventorySorter());
         register(new ItemScroller());
         register(new Freecam());
         register(new NameProtect());
@@ -89,6 +90,7 @@ public final class ModuleManager {
         register(new StorageEsp());
         register(new Chams());
         register(new Breadcrumbs());
+        register(new SinglePlayerWaypoints());
         register(new BlockOverlay());
         register(new ChinaHat());
         register(new ArrayListModule());
@@ -110,6 +112,18 @@ public final class ModuleManager {
         register(new ClickGuiModule());
         register(new NotificationsModule());
         register(new AntiCrash());
+        register(new CompatibilityChecks());
+        register(new CrashLogs());
+        register(new UpdateNotices());
+        register(new EnabledFeatures());
+        register(new PacketLogger());
+        register(new PacketDelay());
+        register(new PacketDrop());
+        // Accessibility
+        register(new Subtitles());
+        register(new ReducedFlashing());
+        register(new CameraMotion());
+        register(new HighContrast());
         register(new ClientSounds());
         register(new ModuleList());
         register(new Coordinates());
@@ -174,7 +188,8 @@ public final class ModuleManager {
     }
 
     public void onKey(int key) {
-        if (key < 0) return;
+        // GLFW_KEY_UNKNOWN is -1 and 0 is never a real key; both mean "no bind".
+        if (key <= 0) return;
         for (Module module : modules.values()) {
             if (module.getKeybind() == key) module.toggle();
         }

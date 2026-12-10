@@ -43,11 +43,11 @@ public final class SeedFinder extends Module {
             return;
         }
         MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
-        if (server == null || server.getWorldData() == null) {
+        Long seed = Mc.worldSeed(server);
+        if (seed == null) {
             detected = false;
             return;
         }
-        long seed = server.getWorldData().worldGenOptions().seed();
         if (!detected || seed != detectedSeed) detectedSeed = seed;
         detected = true;
     }

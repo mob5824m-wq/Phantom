@@ -25,14 +25,14 @@ public final class ItemScroller extends Module {
     }
 
     private void onScroll(MouseScrollEvent event) {
-        if (!Mc.inGame() || Mc.player().isSpectator() || Mc.mc().screen != null || Math.abs(event.getScrollDeltaY()) < 1.0E-6) return;
+        if (!Mc.inGame() || Mc.player().isSpectator() || Mc.screen() != null || Math.abs(event.getScrollDeltaY()) < 1.0E-6) return;
         cycle(event.getScrollDeltaY() > 0.0 ? -1 : 1);
         event.setCancelled(true);
     }
 
     @Override
     public void onTick() {
-        if (!Mc.inGame() || Mc.mc().screen != null) return;
+        if (!Mc.inGame() || Mc.screen() != null) return;
         boolean next = down(nextKey.getValue());
         boolean previous = down(previousKey.getValue());
         if (next && !nextHeld) cycle(1);
@@ -44,13 +44,13 @@ public final class ItemScroller extends Module {
     private static void cycle(int direction) {
         LocalPlayer player = Mc.player();
         if (player == null) return;
-        int slot = Math.floorMod(player.getInventory().selected + direction, 9);
-        player.getInventory().selected = slot;
+        int slot = Math.floorMod(Mc.selectedSlot(player) + direction, 9);
+        Mc.setSelectedSlot(player, slot);
         Mc.send(new ServerboundSetCarriedItemPacket(slot));
     }
 
     private static boolean down(int key) {
-        long window = Mc.mc().getWindow().getWindow();
+        long window = Mc.windowHandle();
         return key >= 0 && window != 0L && GLFW.glfwGetKey(window, key) == GLFW.GLFW_PRESS;
     }
 

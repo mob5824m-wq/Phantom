@@ -7,6 +7,7 @@ import com.phantom.client.module.Module;
 import com.phantom.client.module.settings.BooleanSetting;
 import com.phantom.client.module.settings.NumberSetting;
 import com.phantom.client.util.Mc;
+import com.phantom.client.util.Targeting;
 import com.phantom.client.util.TickTimer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
@@ -14,10 +15,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
-
-import java.util.Optional;
 
 /** Attacks whatever is currently underneath the crosshair. */
 public final class TriggerBot extends Module {
@@ -57,26 +54,13 @@ public final class TriggerBot extends Module {
         timer.reset();
         Criticals.beforeAttack();
         Mc.gameMode().attack(player, target);
-        if (swing.getValue()) player.swing(InteractionHand.MAIN_HAND);
+        if (swing.getValue()) Mc.swingHand(player, InteractionHand.MAIN_HAND);
     }
 
     private Entity crosshairTarget(LocalPlayer player, double reach) {
-        Vec3 eye = player.getEyePosition(1.0F);
-        Vec3 end = eye.add(player.getViewVector(1.0F).scale(reach));
-        AABB area = new AABB(eye.x - reach, eye.y - reach, eye.z - reach,
-                eye.x + reach, eye.y + reach, eye.z + reach);
-        Entity best = null;
-        double bestDistance = reach;
-        for (Entity entity : Mc.level().getEntities(player, area, this::isValidType)) {
-            Optional<Vec3> hit = entity.getBoundingBox().clip(eye, end);
-            if (hit.isEmpty()) continue;
-            double distance = eye.distanceTo(hit.get());
-            if (distance >= bestDistance) continue;
-            if (!throughWalls.getValue() && !player.hasLineOfSight(entity)) continue;
-            bestDistance = distance;
-            best = entity;
-        }
-        return best;
+        // Entity.pick(...) only clips blocks in 1.21.1, so Targeting does the
+        // ray/AABB intersection to find the entity under the crosshair instead.
+        return Targeting.crosshairTarget(player, reach, throughWalls.getValue(), this::isValidType);
     }
 
     private boolean isValidType(Entity entity) {

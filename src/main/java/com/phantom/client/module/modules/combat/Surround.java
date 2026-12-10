@@ -49,13 +49,13 @@ public final class Surround extends Module {
 
         int slot = findBlockSlot(player);
         if (slot < 0) return;
-        if (player.getInventory().selected != slot) {
+        if (Mc.selectedSlot(player) != slot) {
             if (slot < 9) {
                 Mc.swapSlot(slot);
             } else {
                 int containerId = player.containerMenu.containerId;
                 int from = Mc.containerSlot(slot);
-                int to = Mc.containerSlot(player.getInventory().selected);
+                int to = Mc.containerSlot(Mc.selectedSlot(player));
                 Mc.clickSlot(containerId, from, 0, ClickType.PICKUP);
                 Mc.clickSlot(containerId, to, 0, ClickType.PICKUP);
                 Mc.clickSlot(containerId, from, 0, ClickType.PICKUP);

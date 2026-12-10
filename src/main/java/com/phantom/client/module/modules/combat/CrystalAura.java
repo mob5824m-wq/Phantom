@@ -58,7 +58,7 @@ public final class CrystalAura extends Module {
             if (event.isCancelled()) return;
             Criticals.beforeAttack();
             Mc.gameMode().attack(player, crystal);
-            player.swing(InteractionHand.MAIN_HAND);
+            Mc.swingHand(player, InteractionHand.MAIN_HAND);
             return;
         }
 
@@ -108,7 +108,7 @@ public final class CrystalAura extends Module {
 
         int slot = Mc.findSlot(Items.END_CRYSTAL);
         if (slot < 0 || slot > 8) return;
-        if (player.getInventory().selected != slot) Mc.swapSlot(slot);
+        if (Mc.selectedSlot(player) != slot) Mc.swapSlot(slot);
         if (Mc.heldItem().getItem() != Items.END_CRYSTAL) return;
 
         Vec3 aim = new Vec3(feet.getX() + 0.5, feet.getY() + 1.0, feet.getZ() + 0.5);

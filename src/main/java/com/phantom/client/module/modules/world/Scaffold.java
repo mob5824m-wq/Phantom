@@ -41,7 +41,7 @@ public final class Scaffold extends Module {
 
         int slot = findBlockSlot(player);
         if (slot < 0) return;
-        if (player.getInventory().selected != slot) Mc.swapSlot(slot);
+        if (Mc.selectedSlot(player) != slot) Mc.swapSlot(slot);
 
         BlockHitResult hit = null;
         if (useRaytrace.getValue() && Mc.mc().hitResult instanceof BlockHitResult ray && ray.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) {

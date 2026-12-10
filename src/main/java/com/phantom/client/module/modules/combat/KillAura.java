@@ -8,19 +8,13 @@ import com.phantom.client.module.settings.BooleanSetting;
 import com.phantom.client.module.settings.ModeSetting;
 import com.phantom.client.module.settings.NumberSetting;
 import com.phantom.client.util.Mc;
+import com.phantom.client.util.Targeting;
 import com.phantom.client.util.TickTimer;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.animal.Animal;
-import net.minecraft.world.entity.monster.Monster;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.phys.AABB;
-
-import java.util.List;
 
 /** Automatically selects and attacks nearby entities. */
 public final class KillAura extends Module {
@@ -67,7 +61,12 @@ public final class KillAura extends Module {
     public void onTick() {
         LocalPlayer player = Mc.player();
         ClientLevel level = Mc.level();
-        if (player == null || level == null || Mc.gameMode() == null) {
+        if (player == null || level == null || Mc.gameMode() == null || player.isDeadOrDying() || player.isSpectator()) {
+            currentTarget = null;
+            return;
+        }
+        // Do not fight (or spin the camera) while a GUI screen is open.
+        if (Mc.screen() != null) {
             currentTarget = null;
             return;
         }
@@ -83,9 +82,11 @@ public final class KillAura extends Module {
             Mc.rotate(rotations[0], rotations[1]);
         }
 
-        if (!attackTimer.tryUse((long) (1000.0 / Math.max(1.0, attacksPerSecond.getValue())))) return;
-        // Vanilla only allows a new full-strength swing once the attack cooldown has elapsed.
+        // Vanilla only allows a new full-strength swing once the attack cooldown has
+        // elapsed; check that before consuming a rate-limit slot so the cooldown does
+        // not silently eat the configured attacks-per-second.
         if (player.getAttackStrengthScale(1.0F) < 1.0F) return;
+        if (!attackTimer.tryUse((long) (1000.0 / Math.max(1.0, attacksPerSecond.getValue())))) return;
 
         AttackEvent event = new AttackEvent(target);
         PhantomClient.EVENTS.post(event);
@@ -93,43 +94,18 @@ public final class KillAura extends Module {
 
         Criticals.beforeAttack();
         Mc.gameMode().attack(player, target);
-        if (swing.getValue()) player.swing(InteractionHand.MAIN_HAND);
+        if (swing.getValue()) Mc.swingHand(player, InteractionHand.MAIN_HAND);
     }
 
     private Entity findTarget(LocalPlayer player, ClientLevel level) {
-        double radius = range.getValue();
-        AABB area = new AABB(player.getX() - radius, player.getY() - radius, player.getZ() - radius,
-                player.getX() + radius, player.getY() + radius, player.getZ() + radius);
-        List<Entity> candidates = level.getEntities(player, area, this::isValidType);
-        Entity best = null;
-        double bestScore = Double.MAX_VALUE;
-        float limit = fov.getValue().floatValue() / 2.0F;
-        for (Entity entity : candidates) {
-            float angle = Math.abs(Mc.angleDelta(player.getYRot(), Mc.rotationsTo(entity)[0]));
-            if (limit < 180.0F && angle > limit) continue;
-            if (!throughWalls.getValue() && !player.hasLineOfSight(entity)) continue;
-
-            double distance = Mc.distanceTo(entity);
-            double score = switch (priority.getValue()) {
-                case "Health" -> entity instanceof LivingEntity living ? living.getHealth() : distance;
-                case "Angle" -> angle;
-                case "HurtTime" -> -(entity instanceof LivingEntity living ? living.hurtTime : 0);
-                default -> distance;
-            };
-            if (score < bestScore) {
-                bestScore = score;
-                best = entity;
-            }
-        }
-        return best;
-    }
-
-    private boolean isValidType(Entity entity) {
-        if (entity == null || entity == Mc.player() || !entity.isAlive()) return false;
-        if (!(entity instanceof LivingEntity living) || living.isDeadOrDying()) return false;
-        if (entity instanceof Player) return players.getValue();
-        if (entity instanceof Animal) return animals.getValue();
-        if (entity instanceof Monster || entity instanceof Mob) return mobs.getValue();
-        return false;
+        return Targeting.findTarget(player, level, range.getValue(), fov.getValue().floatValue(),
+                players.getValue(), mobs.getValue(), animals.getValue(), throughWalls.getValue(),
+                (entity, distance, angle) -> switch (priority.getValue()) {
+                    case "Health" -> entity instanceof LivingEntity living ? living.getHealth() : distance;
+                    case "Angle" -> angle;
+                    // Lower is better: prefer targets whose invulnerability frames expired.
+                    case "HurtTime" -> entity instanceof LivingEntity living ? living.hurtTime : 0;
+                    default -> distance;
+                });
     }
 }

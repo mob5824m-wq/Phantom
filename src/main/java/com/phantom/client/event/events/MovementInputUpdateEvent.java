@@ -1,6 +1,7 @@
 package com.phantom.client.event.events;
 
-import net.minecraft.client.player.Input;
+import com.phantom.client.util.PlayerInput;
 import net.minecraft.client.player.LocalPlayer;
 
-public record MovementInputUpdateEvent(LocalPlayer getEntity, Input getInput) {}
+/** The player's movement input was (re)computed this tick; modules may rewrite it. */
+public record MovementInputUpdateEvent(LocalPlayer getEntity, PlayerInput getInput) {}

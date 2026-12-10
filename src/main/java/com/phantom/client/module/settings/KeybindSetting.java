@@ -2,13 +2,13 @@ package com.phantom.client.module.settings;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
-import com.mojang.blaze3d.platform.InputConstants;
+import com.phantom.client.util.Mc;
 import org.lwjgl.glfw.GLFW;
 
 /** A GLFW key code, -1 meaning unbound. */
 public final class KeybindSetting extends Setting<Integer> {
     public KeybindSetting(String name, int value, String description) {
-        super(name, description, value);
+        super(name, description, value, value);
     }
 
     @Override protected Integer sanitize(Integer value) {
@@ -19,7 +19,7 @@ public final class KeybindSetting extends Setting<Integer> {
     public String displayName() {
         int key = getValue();
         if (key < 0) return "None";
-        String name = InputConstants.getKey(key, 0).getDisplayName().getString();
+        String name = Mc.keyName(key);
         return name.isEmpty() ? "Key " + key : name;
     }
 

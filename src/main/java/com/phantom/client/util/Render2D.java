@@ -3,6 +3,9 @@ package com.phantom.client.util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /** Small 2D drawing toolkit used by the ClickGUI, HUD and visual modules. */
 public final class Render2D {
     private Render2D() {}
@@ -87,5 +90,53 @@ public final class Render2D {
 
     public static boolean contains(int x, int y, int px, int py, int width, int height) {
         return px >= x && px <= x + width && py >= y && py <= y + height;
+    }
+
+    /**
+     * Draws a Phantom-styled tooltip. Vanilla's {@code renderTooltip} lost its simple
+     * {@code (Font, Component, int, int)} overload after 1.21.5, so the ClickGUI uses this
+     * instead — identical drawing primitives in every Minecraft version.
+     */
+    /** Multi-line, word-wrapped tooltip; returns silently on blank text. */
+    public static void tooltip(GuiGraphics g, String text, int x, int y) {
+        if (text == null || text.isEmpty()) return;
+        int maxContent = 220;
+        List<String> lines = wrap(text, maxContent);
+        int innerWidth = 0;
+        for (String line : lines) innerWidth = Math.max(innerWidth, textWidth(line));
+        int width = innerWidth + 10;
+        int lineHeight = textHeight() + 1;
+        int height = lineHeight * lines.size() + 6;
+        int screenWidth = g.guiWidth();
+        int screenHeight = g.guiHeight();
+        if (x + width > screenWidth) x = Math.max(0, screenWidth - width - 2);
+        if (y + height > screenHeight) y = Math.max(0, screenHeight - height - 2);
+        roundRect(g, x, y, width, height, 3, Render2D.withAlpha(0xFF0B0D14, 240));
+        roundOutline(g, x, y, width, height, 3, 1, 0xFF3A3F55);
+        int lineY = y + 4;
+        for (String line : lines) {
+            g.drawString(Minecraft.getInstance().font, line, x + 5, lineY, 0xFFE8EAF4, false);
+            lineY += lineHeight;
+        }
+    }
+
+    /** Greedy word-wrap to lines no wider than {@code maxWidth} pixels. */
+    private static List<String> wrap(String text, int maxWidth) {
+        List<String> lines = new ArrayList<>();
+        for (String paragraph : text.split("\\n", -1)) {
+            String current = "";
+            for (String word : paragraph.split(" ")) {
+                String candidate = current.isEmpty() ? word : current + " " + word;
+                if (!current.isEmpty() && textWidth(candidate) > maxWidth) {
+                    lines.add(current);
+                    current = word;
+                } else {
+                    current = candidate;
+                }
+            }
+            lines.add(current);
+        }
+        if (lines.isEmpty()) lines.add("");
+        return lines;
     }
 }

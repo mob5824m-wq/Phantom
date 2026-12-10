@@ -22,6 +22,8 @@ public class FabricLaunchModsTest {
             Path existingApi = mods.resolve("existing-api.jar");
             writeJar(existingApi, "fabric-api", "1.21.1");
             expect(List.of("-Dfabric.addMods=" + phantom), prepare(root, phantom, KNOT, "1.21.1", ""));
+            // Master switch off skips Phantom but still honours an already installed Fabric API.
+            expect(List.of(), prepareHacks(root, phantom, KNOT, "1.21.1", "", false));
             expect(List.of(), prepare(root, phantom, KNOT, "1.21.2", ""));
             expect(List.of(), prepare(root, phantom, "net.minecraft.client.main.Main", "1.21.1", ""));
             expect(List.of(), prepare(root, phantom, KNOT, "1.21.1", "-Dfabric.addMods=manual.jar"));
@@ -30,12 +32,16 @@ public class FabricLaunchModsTest {
             Files.move(existingApi, apiCache);
             expect(List.of("-Dfabric.addMods=" + phantom + java.io.File.pathSeparator + apiCache),
                     prepare(root, phantom, KNOT, "1.21.1", ""));
+            // With hacks off, Fabric API is still added for other mods that need it.
+            expect(List.of("-Dfabric.addMods=" + apiCache),
+                    prepareHacks(root, phantom, KNOT, "1.21.1", "", false));
             Files.move(apiCache, existingApi);
             if (Files.exists(mods.resolve(phantom.getFileName()))) throw new AssertionError("mods folder was modified");
             Path installed = Files.copy(phantom, mods.resolve("already-installed.jar"));
             expect(List.of(), prepare(root, phantom, KNOT, "1.21.1", ""));
             Files.move(installed, mods.resolve("already-installed.jar.disabled"));
             expect(List.of(), prepare(root, phantom, KNOT, "1.21.1", ""));
+            System.out.println("FabricLaunchModsTest PASS");
         } finally {
             try (var paths = Files.walk(root)) {
                 for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
@@ -44,8 +50,14 @@ public class FabricLaunchModsTest {
     }
 
     private static List<String> prepare(Path root, Path phantom, String mainClass, String mc, String jvm) throws Exception {
+        return prepareHacks(root, phantom, mainClass, mc, jvm, true);
+    }
+
+    private static List<String> prepareHacks(Path root, Path phantom, String mainClass, String mc, String jvm,
+                                             boolean includeHacks) throws Exception {
         var version = new MinecraftInstall.ResolvedVersion("test", mc, Map.of(), mainClass, null, null, null);
-        return FabricLaunchMods.prepare(root, version, phantom.toString(), jvm, null, () -> false, ignored -> {});
+        return FabricLaunchMods.prepare(root, version, phantom.toString(), jvm, null, () -> false,
+                includeHacks, ignored -> {});
     }
 
     private static void writeJar(Path path, String id, String mc) throws Exception {

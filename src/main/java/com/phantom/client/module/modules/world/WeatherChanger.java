@@ -26,7 +26,7 @@ public final class WeatherChanger extends Module {
         ClientLevel level = Mc.level();
         if (level == null || hasSaved) return;
         savedLevel = level;
-        savedRain = level.getLevelData().isRaining();
+        savedRain = Mc.isRaining(level);
         savedRainLevel = level.getRainLevel(1.0F);
         savedThunderLevel = level.getThunderLevel(1.0F);
         hasSaved = true;
@@ -34,11 +34,13 @@ public final class WeatherChanger extends Module {
 
     @Override
     protected void onDisable() {
-        ClientLevel level = savedLevel != null ? savedLevel : Mc.level();
-        if (level != null && hasSaved) {
+        ClientLevel level = Mc.level();
+        // Only restore on the same level the weather was saved from; after a world
+        // change the old ClientLevel is unloaded and writes into it are lost.
+        if (level != null && level == savedLevel && hasSaved) {
             level.setRainLevel(savedRainLevel);
             level.setThunderLevel(savedThunderLevel);
-            level.getLevelData().setRaining(savedRain);
+            Mc.setRaining(level, savedRain);
         }
         savedLevel = null;
         hasSaved = false;
@@ -57,22 +59,22 @@ public final class WeatherChanger extends Module {
             case "Clear" -> {
                 level.setRainLevel(0.0F);
                 level.setThunderLevel(0.0F);
-                level.getLevelData().setRaining(false);
+                Mc.setRaining(level, false);
             }
             case "Rain" -> {
                 level.setRainLevel(1.0F);
                 level.setThunderLevel(0.0F);
-                level.getLevelData().setRaining(true);
+                Mc.setRaining(level, true);
             }
             case "Thunder" -> {
                 level.setRainLevel(1.0F);
                 level.setThunderLevel(1.0F);
-                level.getLevelData().setRaining(true);
+                Mc.setRaining(level, true);
             }
             default -> {
                 level.setRainLevel(savedRainLevel);
                 level.setThunderLevel(savedThunderLevel);
-                level.getLevelData().setRaining(savedRain);
+                Mc.setRaining(level, savedRain);
             }
         }
     }

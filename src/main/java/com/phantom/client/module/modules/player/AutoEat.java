@@ -27,14 +27,14 @@ public final class AutoEat extends Module {
 
     @Override
     public void onTick() {
-        if (!Mc.inGame() || Mc.mc().screen != null) return;
+        if (!Mc.inGame() || Mc.screen() != null) return;
         LocalPlayer player = Mc.player();
         if (player.getFoodData().getFoodLevel() > threshold.getValue() || player.isUsingItem()) return;
         if (!timer.tryUse(250L)) return;
 
         int foodSlot = findFood(player);
         if (foodSlot < 0) return;
-        if (foodSlot != player.getInventory().selected) Mc.swapSlot(foodSlot);
+        if (foodSlot != Mc.selectedSlot(player)) Mc.swapSlot(foodSlot);
         Mc.gameMode().useItem(player, InteractionHand.MAIN_HAND);
     }
 

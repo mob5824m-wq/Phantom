@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.phantom.client.config.ConfigManager;
 import com.phantom.client.event.events.*;
 import com.phantom.client.event.events.MovementInputUpdateEvent;
+import com.phantom.client.util.Mc;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
@@ -81,7 +82,7 @@ public final class ForgeClient {
         }
         @SubscribeEvent public void onMovement(net.minecraftforge.client.event.MovementInputUpdateEvent event) {
             if (event.getEntity() instanceof LocalPlayer player) {
-                EVENTS.post(new MovementInputUpdateEvent(player, event.getInput()));
+                EVENTS.post(new MovementInputUpdateEvent(player, Mc.inputOf(player)));
             }
         }
         @SubscribeEvent public void onLiving(RenderLivingEvent.Pre<?, ?> event) {

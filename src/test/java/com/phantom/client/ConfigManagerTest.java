@@ -140,6 +140,48 @@ class ConfigManagerTest {
         assertEquals(0x44, reopened.getPanicKey());
     }
 
+    @Test
+    void freshDefaultsMatchPhantomClientDefaults() {
+        ConfigManager manager = new ConfigManager(gameDirectory);
+        assertEquals(ConfigManager.DEFAULT_CLICK_GUI_KEY, manager.getClickGuiKey());
+        assertEquals(ConfigManager.DEFAULT_HUD_EDITOR_KEY, manager.getHudEditorKey());
+        assertEquals(ConfigManager.DEFAULT_PANIC_KEY, manager.getPanicKey());
+    }
+
+    @Test
+    void legacyKeyDefaultsAreMigratedOnce() throws IOException {
+        // A pre-versioning client.json with the very first release's swapped defaults:
+        // 344 = RIGHT_SHIFT (was clickGuiKey), 345 = RIGHT_CONTROL (was hudEditorKey).
+        Path file = gameDirectory.resolve("phantom").resolve("client.json");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, "{\"currentProfile\":\"default\",\"clickGuiKey\":344,\"hudEditorKey\":345}");
+
+        ConfigManager manager = new ConfigManager(gameDirectory);
+        manager.load();
+        // The legacy pair maps to the current defaults (GUI on RIGHT_CONTROL, editor on RIGHT_SHIFT).
+        assertEquals(ConfigManager.DEFAULT_CLICK_GUI_KEY, manager.getClickGuiKey());
+        assertEquals(ConfigManager.DEFAULT_HUD_EDITOR_KEY, manager.getHudEditorKey());
+
+        // The migrated file is stamped with the version, so the migration never runs again.
+        JsonObject json = readJson(file);
+        assertEquals(ConfigManager.CLIENT_CONFIG_VERSION, json.get("configVersion").getAsInt());
+    }
+
+    @Test
+    void deliberateKeySwapsSurviveReloading() throws IOException {
+        // A user who deliberately swapped the two keys must not be silently re-swapped
+        // on every load (that used to happen because the migration ran unconditionally).
+        ConfigManager manager = new ConfigManager(gameDirectory);
+        manager.setClickGuiKey(ConfigManager.DEFAULT_HUD_EDITOR_KEY);
+        manager.setHudEditorKey(ConfigManager.DEFAULT_CLICK_GUI_KEY);
+        manager.save();
+
+        ConfigManager reopened = new ConfigManager(gameDirectory);
+        reopened.load();
+        assertEquals(ConfigManager.DEFAULT_HUD_EDITOR_KEY, reopened.getClickGuiKey());
+        assertEquals(ConfigManager.DEFAULT_CLICK_GUI_KEY, reopened.getHudEditorKey());
+    }
+
     private static JsonObject readJson(Path path) throws IOException {
         return JsonParser.parseString(Files.readString(path)).getAsJsonObject();
     }

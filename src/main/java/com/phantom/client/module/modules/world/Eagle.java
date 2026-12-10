@@ -5,9 +5,9 @@ import com.phantom.client.module.Module;
 import com.phantom.client.module.settings.BooleanSetting;
 import com.phantom.client.module.settings.NumberSetting;
 import com.phantom.client.util.Mc;
+import com.phantom.client.util.PlayerInput;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.protocol.game.ServerboundPlayerInputPacket;
 
 /** Holds sneak automatically when the block in front of the player has no support. */
 public final class Eagle extends Module {
@@ -28,17 +28,18 @@ public final class Eagle extends Module {
     public void onTick() {
         LocalPlayer player = Mc.player();
         if (player == null || Mc.level() == null) { release(); return; }
-        if (player.input == null) { release(); return; }
-        boolean moving = Math.abs(player.input.forwardImpulse) > 0.05F
-                || Math.abs(player.input.leftImpulse) > 0.05F;
+        PlayerInput input = Mc.inputOf(player);
+        if (input == null) { release(); return; }
+        boolean moving = Math.abs(input.forwardImpulse()) > 0.05F
+                || Math.abs(input.leftImpulse()) > 0.05F;
         boolean shouldSneak = (!onlyWhenMoving.getValue() || moving) && isNearEdge(player);
         if (shouldSneak == sneaking) return;
         sneaking = shouldSneak;
         if (sneaking) {
-            player.input.shiftKeyDown = true;
+            input.setShiftKeyDown(true);
             player.setShiftKeyDown(true);
-            Mc.send(new ServerboundPlayerInputPacket(player.input.leftImpulse, player.input.forwardImpulse,
-                    player.input.jumping, true));
+            Mc.send(Mc.playerInput(input.leftImpulse(), input.forwardImpulse(),
+                    input.jumping(), true));
         } else {
             release();
         }
@@ -62,11 +63,12 @@ public final class Eagle extends Module {
 
     private void release() {
         LocalPlayer player = Mc.player();
-        if (player != null && player.input != null) {
-            player.input.shiftKeyDown = false;
+        PlayerInput input = player == null ? null : Mc.inputOf(player);
+        if (input != null) {
+            input.setShiftKeyDown(false);
             player.setShiftKeyDown(false);
-            Mc.send(new ServerboundPlayerInputPacket(player.input.leftImpulse, player.input.forwardImpulse,
-                    player.input.jumping, false));
+            Mc.send(Mc.playerInput(input.leftImpulse(), input.forwardImpulse(),
+                    input.jumping(), false));
         }
         sneaking = false;
     }

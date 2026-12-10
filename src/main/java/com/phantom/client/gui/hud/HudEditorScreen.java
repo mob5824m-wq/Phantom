@@ -1,10 +1,11 @@
 package com.phantom.client.gui.hud;
 
 import com.phantom.client.PhantomClient;
+import com.phantom.client.gui.clickgui.PhantomScreen;
+import com.phantom.client.util.Mc;
 import com.phantom.client.util.Render2D;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
@@ -14,7 +15,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 /** Drag, resize, scale and toggle HUD elements in-game. */
-public final class HudEditorScreen extends Screen {
+public final class HudEditorScreen extends PhantomScreen {
     private static final int GRID = 8;
     private static final float[] ALPHA_STEPS = {1.0F, 0.75F, 0.5F, 0.25F};
 
@@ -37,14 +38,14 @@ public final class HudEditorScreen extends Screen {
         drawGrid(g, theme);
         HudManager manager = PhantomClient.hud();
         if (manager == null) return;
-        manager.render(g, Minecraft.getInstance().getTimer());
+        manager.render(g, Mc.deltaTracker());
         for (HudElement element : manager.getElements()) {
             if (element.isEnabled()) element.drawOutline(g, selectedElements.contains(element));
         }
         Render2D.roundRect(g, width / 2 - 210, 12, 420, 34, 9, 0xE8171924);
         Render2D.roundOutline(g, width / 2 - 210, 12, 420, 34, 9, 1, theme);
         Render2D.centeredText(g, "PHANTOM HUD EDITOR", width / 2, 17, 0xFFF0F1F7, true);
-        Render2D.centeredText(g, "Drag  |  Shift+click multi  |  arrows nudge  |  G grid  |  H hide  |  O opacity  |  [ ] scale  |  R reset  |  Esc",
+        Render2D.centeredText(g, "Drag  |  Shift+click multi  |  arrows nudge  |  scroll scale  |  G grid  |  H hide  |  O opacity  |  R reset  |  Esc",
                 width / 2, 31, 0xFF969CB2, false);
         if (selected != null) {
             String label = selectedElements.size() > 1
@@ -52,8 +53,8 @@ public final class HudEditorScreen extends Screen {
                     : selected.getName();
             String info = label + "  x:" + selected.getX() + " y:" + selected.getY()
                     + "  " + selected.getWidth() + "x" + selected.getHeight()
-                    + "  scale:" + String.format("%.2f", selected.getScale())
                     + "  alpha:" + Math.round(selected.getAlpha() * 100) + "%"
+                    + "  scale:" + Math.round(selected.getScale() * 100) + "%"
                     + (snapToGrid ? "  [GRID]" : "");
             Render2D.roundRect(g, width / 2 - 200, height - 42, 400, 26, 7, 0xD8171924);
             Render2D.centeredText(g, info, width / 2, height - 36, 0xFFD8DAE6, false);
@@ -68,9 +69,9 @@ public final class HudEditorScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    protected Boolean phantomClick(double mouseX, double mouseY, int button) {
         HudManager manager = PhantomClient.hud();
-        if (manager == null) return super.mouseClicked(mouseX, mouseY, button);
+        if (manager == null) return null;
         if (mouseY < 50 && mouseY > 10) return true;
         boolean multi = shiftHeld();
         for (int i = manager.getElements().size() - 1; i >= 0; i--) {
@@ -104,7 +105,7 @@ public final class HudEditorScreen extends Screen {
     }
 
     private static boolean shiftHeld() {
-        long window = Minecraft.getInstance().getWindow().getWindow();
+        long window = Mc.windowHandle();
         return GLFW.glfwGetKey(window, GLFW.GLFW_KEY_LEFT_SHIFT) == GLFW.GLFW_PRESS
                 || GLFW.glfwGetKey(window, GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
     }
@@ -122,8 +123,8 @@ public final class HudEditorScreen extends Screen {
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
-        if (selected == null) return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
+    protected Boolean phantomDrag(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+        if (selected == null) return null;
         if (dragging) {
             int x = (int) (mouseX - offsetX);
             int y = (int) (mouseY - offsetY);
@@ -145,14 +146,14 @@ public final class HudEditorScreen extends Screen {
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+    protected Boolean phantomRelease(double mouseX, double mouseY, int button) {
         dragging = false;
         resizing = false;
-        return super.mouseReleased(mouseX, mouseY, button);
+        return null;
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+    protected Boolean phantomKey(int keyCode, int scanCode, int modifiers) {
         if (keyCode == GLFW.GLFW_KEY_ESCAPE) { closeEditor(); return true; }
         if (keyCode == GLFW.GLFW_KEY_G) { snapToGrid = !snapToGrid; return true; }
         if (keyCode == GLFW.GLFW_KEY_R) {
@@ -162,7 +163,7 @@ public final class HudEditorScreen extends Screen {
             clearSelection();
             return true;
         }
-        if (selected == null) return super.keyPressed(keyCode, scanCode, modifiers);
+        if (selected == null) return null;
         switch (keyCode) {
             case GLFW.GLFW_KEY_LEFT -> applyToSelected(element -> nudge(element, -1, 0));
             case GLFW.GLFW_KEY_RIGHT -> applyToSelected(element -> nudge(element, 1, 0));
@@ -170,9 +171,7 @@ public final class HudEditorScreen extends Screen {
             case GLFW.GLFW_KEY_DOWN -> applyToSelected(element -> nudge(element, 0, 1));
             case GLFW.GLFW_KEY_H -> applyToSelected(element -> element.setEnabled(!element.isEnabled()));
             case GLFW.GLFW_KEY_O -> applyToSelected(element -> element.setAlpha(nextAlpha(element.getAlpha())));
-            case GLFW.GLFW_KEY_LEFT_BRACKET -> applyToSelected(element -> element.setScale(element.getScale() - 0.05F));
-            case GLFW.GLFW_KEY_RIGHT_BRACKET -> applyToSelected(element -> element.setScale(element.getScale() + 0.05F));
-            default -> { return super.keyPressed(keyCode, scanCode, modifiers); }
+            default -> { return null; }
         }
         return true;
     }
@@ -193,6 +192,17 @@ public final class HudEditorScreen extends Screen {
             }
         }
         return ALPHA_STEPS[0];
+    }
+
+    /** Scroll wheel on a selected element adjusts its per-element scale (0.5x-2x). */
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (selected != null && scrollY != 0.0D) {
+            float factor = scrollY > 0.0D ? 1.1F : 1.0F / 1.1F;
+            applyToSelected(element -> element.setScale(element.getScale() * factor));
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
     @Override

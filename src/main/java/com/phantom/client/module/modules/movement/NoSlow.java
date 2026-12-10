@@ -5,7 +5,7 @@ import com.phantom.client.module.Category;
 import com.phantom.client.module.Module;
 import com.phantom.client.module.settings.BooleanSetting;
 import com.phantom.client.util.Mc;
-import net.minecraft.client.player.Input;
+import com.phantom.client.util.PlayerInput;
 import net.minecraft.client.player.LocalPlayer;
 
 /**
@@ -24,14 +24,15 @@ public final class NoSlow extends Module {
     private void onMovementInput(MovementInputUpdateEvent event) {
         if (!Mc.inGame() || event.getEntity() != Mc.player()) return;
         LocalPlayer player = Mc.player();
-        Input input = event.getInput();
+        PlayerInput input = event.getInput();
+        if (input == null) return;
         if (player.isUsingItem() || player.isBlocking()) {
-            input.forwardImpulse = clamp(input.forwardImpulse * 5.0F);
-            input.leftImpulse = clamp(input.leftImpulse * 5.0F);
+            input.setForwardImpulse(clamp(input.forwardImpulse() * 5.0F));
+            input.setLeftImpulse(clamp(input.leftImpulse() * 5.0F));
         }
-        if (includeSneak.getValue() && input.shiftKeyDown && !player.getAbilities().flying) {
-            input.forwardImpulse = clamp(input.forwardImpulse * 2.5F);
-            input.leftImpulse = clamp(input.leftImpulse * 2.5F);
+        if (includeSneak.getValue() && input.shiftKeyDown() && !player.getAbilities().flying) {
+            input.setForwardImpulse(clamp(input.forwardImpulse() * 2.5F));
+            input.setLeftImpulse(clamp(input.leftImpulse() * 2.5F));
         }
     }
 

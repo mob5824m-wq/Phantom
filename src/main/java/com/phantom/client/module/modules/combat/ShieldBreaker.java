@@ -12,7 +12,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.AxeItem;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 
@@ -40,7 +40,7 @@ public final class ShieldBreaker extends Module {
 
         int axeSlot = findAxe(player);
         if (axeSlot < 0 && axeOnly.getValue()) return;
-        if (axeSlot >= 0 && player.getInventory().selected != axeSlot) Mc.swapSlot(axeSlot);
+        if (axeSlot >= 0 && Mc.selectedSlot(player) != axeSlot) Mc.swapSlot(axeSlot);
 
         float[] rotations = Mc.rotationsTo(target);
         Mc.smoothRotate(rotations[0], rotations[1], 45.0F);
@@ -52,7 +52,7 @@ public final class ShieldBreaker extends Module {
             if (!event.isCancelled()) {
                 Criticals.beforeAttack();
                 Mc.gameMode().attack(player, target);
-                player.swing(InteractionHand.MAIN_HAND);
+                Mc.swingHand(player, InteractionHand.MAIN_HAND);
             }
         }
         // Using the offhand item resets the target's shield state after the axe hit.
@@ -79,7 +79,7 @@ public final class ShieldBreaker extends Module {
     private static int findAxe(LocalPlayer player) {
         for (int i = 0; i < 9; i++) {
             ItemStack stack = player.getInventory().getItem(i);
-            if (!stack.isEmpty() && stack.getItem() instanceof AxeItem) return i;
+            if (!stack.isEmpty() && stack.is(ItemTags.AXES)) return i;
         }
         return -1;
     }

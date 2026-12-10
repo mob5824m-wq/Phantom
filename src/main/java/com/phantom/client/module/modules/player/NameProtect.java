@@ -34,7 +34,7 @@ public final class NameProtect extends Module {
 
     private void onChat(ChatDisplayEvent event) {
         if (!chat.getValue() || !Mc.inGame()) return;
-        String name = Mc.player().getGameProfile().getName();
+        String name = Mc.profileName();
         String text = event.getMessage().getString();
         if (!text.contains(name)) return;
         String value = "Hidden".equals(replacement.getValue()) ? "" : replacement.getValue();

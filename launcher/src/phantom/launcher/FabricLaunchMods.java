@@ -16,20 +16,34 @@ import java.util.zip.ZipFile;
 
 /** Adds compatible JARs through Fabric Loader without copying them into the user's mods folder. */
 final class FabricLaunchMods {
-    private static final String MINECRAFT = "1.21.1";
-    private static final String API_VERSION = "0.116.1+1.21.1";
-    private static final String API_NAME = "fabric-api-" + API_VERSION + ".jar";
-    private static final String API_URL = "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/"
-            + API_VERSION + "/" + API_NAME;
+    /** Fabric API builds per supported Minecraft version (matches PhantomMods.SUPPORTED). */
+    private static final Map<String, String> API_VERSIONS = Map.ofEntries(
+            Map.entry("1.21", "0.102.0+1.21"),
+            Map.entry("1.21.1", "0.116.1+1.21.1"),
+            Map.entry("1.21.2", "0.106.1+1.21.2"),
+            Map.entry("1.21.3", "0.114.1+1.21.3"),
+            Map.entry("1.21.4", "0.119.4+1.21.4"),
+            Map.entry("1.21.5", "0.128.2+1.21.5"),
+            Map.entry("1.21.6", "0.128.2+1.21.6"),
+            Map.entry("1.21.7", "0.129.0+1.21.7"),
+            Map.entry("1.21.8", "0.136.1+1.21.8"),
+            Map.entry("1.21.9", "0.134.1+1.21.9"),
+            Map.entry("1.21.10", "0.138.4+1.21.10"),
+            Map.entry("1.21.11", "0.141.7+1.21.11"),
+            Map.entry("26.1", "0.145.1+26.1"),
+            Map.entry("26.2", "0.161.1+26.2"),
+            Map.entry("26.3", "0.169.0+26.3"));
+
     private static final String PROPERTY = "-Dfabric.addMods=";
 
     private FabricLaunchMods() {}
 
     static List<String> prepare(Path gameDir, MinecraftInstall.ResolvedVersion version, String configuredJar,
                                 String extraJvm, MinecraftInstall.Progress progress, BooleanSupplier cancelled,
-                                Consumer<String> log) throws IOException {
+                                boolean includePhantomHacks, Consumer<String> log) throws IOException {
+        String minecraft = version.minecraftVersion;
         if (!version.mainClass.equals("net.fabricmc.loader.impl.launch.knot.KnotClient")
-                || !MINECRAFT.equals(version.minecraftVersion)) {
+                || !PhantomMods.supports(minecraft)) {
             return List.of();
         }
         if (MinecraftInstall.splitArguments(extraJvm).stream().anyMatch(arg -> arg.startsWith(PROPERTY))) {
@@ -38,36 +52,43 @@ final class FabricLaunchMods {
 
         Path mods = gameDir.resolve("mods");
         List<Path> installed = jars(mods);
-        List<Path> phantom = installed.stream().filter(jar -> hasModId(jar, "phantom")).toList();
-        if (phantom.size() > 1) {
-            throw new IOException("Multiple Fabric Phantom jars are enabled in " + mods + ". Keep only one.");
-        }
         List<Path> additional = new ArrayList<>();
-        if (phantom.isEmpty()) {
-            if (hasDisabledPhantom(mods)) {
-                log.accept("Fabric Phantom is disabled in mods/. Leaving it disabled.");
-                return List.of();
+        // The master switch only controls Phantom itself. Fabric API is still supplied when it is
+        // missing because other installed Fabric mods may depend on it.
+        if (includePhantomHacks) {
+            List<Path> phantom = installed.stream().filter(jar -> hasModId(jar, "phantom")).toList();
+            if (phantom.size() > 1) {
+                throw new IOException("Multiple Fabric Phantom jars are enabled in " + mods + ". Keep only one.");
             }
-            Path configured = configuredJar == null || configuredJar.isBlank() ? null : Path.of(configuredJar);
-            Path client = supportsPhantom(configured) ? configured : findLocalBuild();
-            if (client == null) {
-                log.accept("Fabric Phantom jar not found. Build it with gradlew -p fabric build or set the mod jar path.");
-                return List.of();
+            if (phantom.isEmpty()) {
+                if (hasDisabledPhantom(mods)) {
+                    log.accept("Fabric Phantom is disabled in mods/. Leaving it disabled.");
+                } else {
+                    Path configured = configuredJar == null || configuredJar.isBlank() ? null : Path.of(configuredJar);
+                    Path client = supportsPhantom(configured, minecraft) ? configured : findLocalBuild(minecraft);
+                    if (client == null) {
+                        log.accept("No Fabric Phantom jar for Minecraft " + minecraft
+                                + ". Build it with gradlew -p fabric -Pmc=" + minecraft
+                                + " build or set the mod jar path.");
+                    } else {
+                        additional.add(client.toAbsolutePath().normalize());
+                    }
+                }
+            } else if (!supportsPhantom(phantom.get(0), minecraft)) {
+                throw new IOException("The enabled Phantom Fabric jar does not target Minecraft " + minecraft + ".");
             }
-            additional.add(client.toAbsolutePath().normalize());
-        } else if (!supportsPhantom(phantom.get(0))) {
-            throw new IOException("The enabled Phantom Fabric jar does not target Minecraft " + MINECRAFT + ".");
         }
 
         if (installed.stream().noneMatch(jar -> hasModId(jar, "fabric-api"))) {
-            Path api = gameDir.resolve(".cache/phantom/loaders").resolve(API_NAME);
+            Path api = gameDir.resolve(".cache/phantom/loaders").resolve(apiName(minecraft));
             if (!hasModId(api, "fabric-api")) {
                 if (progress != null) progress.update(33, "Loader|Downloading Fabric API");
-                String checksum = Net.get(API_URL + ".sha1").trim();
+                String url = apiUrl(minecraft);
+                String checksum = Net.get(url + ".sha1").trim();
                 if (!checksum.matches("[0-9a-fA-F]{40}")) {
                     throw new IOException("Fabric API Maven returned an invalid checksum.");
                 }
-                Net.download(API_URL, api, checksum, null, cancelled);
+                Net.download(url, api, checksum, null, cancelled);
                 if (!hasModId(api, "fabric-api")) throw new IOException("Downloaded Fabric API jar is invalid.");
             }
             additional.add(api.toAbsolutePath().normalize());
@@ -75,6 +96,24 @@ final class FabricLaunchMods {
         if (additional.isEmpty()) return List.of();
         log.accept("Adding to Fabric launch: " + additional.stream().map(Path::getFileName).toList());
         return List.of(PROPERTY + String.join(File.pathSeparator, additional.stream().map(Path::toString).toList()));
+    }
+
+    /** The Fabric API build matching a Minecraft version (guaranteed present for supported versions). */
+    private static String apiVersion(String minecraft) {
+        String api = API_VERSIONS.get(minecraft);
+        if (api == null) {
+            throw new IllegalArgumentException("No Fabric API mapping for Minecraft " + minecraft);
+        }
+        return api;
+    }
+
+    private static String apiName(String minecraft) {
+        return "fabric-api-" + apiVersion(minecraft) + ".jar";
+    }
+
+    private static String apiUrl(String minecraft) {
+        return "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/"
+                + apiVersion(minecraft) + "/" + apiName(minecraft);
     }
 
     private static boolean hasDisabledPhantom(Path mods) throws IOException {
@@ -86,11 +125,11 @@ final class FabricLaunchMods {
         }
     }
 
-    private static Path findLocalBuild() throws IOException {
+    private static Path findLocalBuild(String minecraft) throws IOException {
         for (Path dir : AppHome.withBundled("fabric/build/libs", "../fabric/build/libs")) {
             for (Path jar : jars(dir)) {
-                if (jar.getFileName().toString().startsWith("phantom-fabric-" + MINECRAFT + "-")
-                        && supportsPhantom(jar)) return jar;
+                if (jar.getFileName().toString().startsWith("phantom-fabric-" + minecraft + "-")
+                        && supportsPhantom(jar, minecraft)) return jar;
             }
         }
         return null;
@@ -105,10 +144,10 @@ final class FabricLaunchMods {
         }
     }
 
-    private static boolean supportsPhantom(Path jar) {
+    private static boolean supportsPhantom(Path jar, String minecraft) {
         Map<String, Object> metadata = metadata(jar);
         return "phantom".equals(metadata.get("id")) && metadata.get("depends") instanceof Map<?, ?> depends
-                && MINECRAFT.equals(depends.get("minecraft"));
+                && minecraft.equals(depends.get("minecraft"));
     }
 
     private static boolean hasModId(Path jar, String id) {

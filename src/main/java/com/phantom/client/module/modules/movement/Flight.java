@@ -7,7 +7,7 @@ import com.phantom.client.module.settings.BooleanSetting;
 import com.phantom.client.module.settings.ModeSetting;
 import com.phantom.client.module.settings.NumberSetting;
 import com.phantom.client.util.Mc;
-import net.minecraft.client.player.Input;
+import com.phantom.client.util.PlayerInput;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.game.ServerboundPlayerAbilitiesPacket;
 import net.minecraft.world.entity.player.Abilities;
@@ -60,10 +60,11 @@ public final class Flight extends Module {
     private void onMovementInput(MovementInputUpdateEvent event) {
         if (!"Motion".equals(mode.getValue())) return;
         if (!Mc.inGame() || event.getEntity() != Mc.player()) return;
-        Input input = event.getInput();
+        PlayerInput input = event.getInput();
+        if (input == null) return;
         // Vanilla flight would add its own vertical impulse; handle it ourselves.
-        input.jumping = false;
-        input.shiftKeyDown = false;
+        input.setJumping(false);
+        input.setShiftKeyDown(false);
     }
 
     @Override

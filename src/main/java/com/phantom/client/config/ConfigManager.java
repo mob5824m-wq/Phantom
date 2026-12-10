@@ -42,10 +42,21 @@ public final class ConfigManager {
     private int themeColor = 0xFF8B5CF6;
     private float guiScale = 1.0f;
     private boolean soundsEnabled = true;
-    private int clickGuiKey = org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_SHIFT;
-    private int hudEditorKey = org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_CONTROL;
-    private int panicKey = org.lwjgl.glfw.GLFW.GLFW_KEY_INSERT;
+    /** Schema version of client.json; bumped when legacy migrations must run once. */
+    public static final int CLIENT_CONFIG_VERSION = 2;
+    /** Matches the defaults documented in {@link PhantomClient}. */
+    public static final int DEFAULT_CLICK_GUI_KEY = org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_CONTROL;
+    public static final int DEFAULT_HUD_EDITOR_KEY = org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_SHIFT;
+    public static final int DEFAULT_PANIC_KEY = org.lwjgl.glfw.GLFW.GLFW_KEY_INSERT;
+    /** The very first release shipped the GUI and HUD-editor keys swapped. */
+    private static final int LEGACY_CLICK_GUI_KEY = org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_SHIFT;
+    private static final int LEGACY_HUD_EDITOR_KEY = org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_CONTROL;
+    private int clickGuiKey = DEFAULT_CLICK_GUI_KEY;
+    private int hudEditorKey = DEFAULT_HUD_EDITOR_KEY;
+    private int panicKey = DEFAULT_PANIC_KEY;
     private long lastSave;
+    /** Set by {@link #saveSoon()} when a save had to be deferred. */
+    private boolean dirty;
     /** True while a profile is being applied; suppresses intermediate saves/toasts. */
     private boolean loading;
 
@@ -72,12 +83,22 @@ public final class ConfigManager {
         saveProfile(currentProfile);
         saveClientConfig();
         lastSave = System.currentTimeMillis();
+        dirty = false;
     }
 
     /** Debounced save used by module toggles and GUI edits. */
     public void saveSoon() {
         if (loading) return;
-        if (System.currentTimeMillis() - lastSave > 1500L) save();
+        if (System.currentTimeMillis() - lastSave > 1500L) {
+            save();
+        } else {
+            dirty = true; // too soon after the last write; retried by flushSoon()
+        }
+    }
+
+    /** Retries a deferred save; called once per client tick so debounced saves are never lost. */
+    public void flushSoon() {
+        if (dirty && !loading && System.currentTimeMillis() - lastSave > 1500L) save();
     }
 
     /** True while profile data is still being applied to modules and GUIs. */
@@ -94,15 +115,19 @@ public final class ConfigManager {
             themeColor = readInt(json, "themeColor", themeColor);
             guiScale = (float) readDouble(json, "guiScale", guiScale);
             soundsEnabled = readBool(json, "sounds", true);
-            clickGuiKey = readInt(json, "clickGuiKey", org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_CONTROL);
-            hudEditorKey = readInt(json, "hudEditorKey", org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_SHIFT);
-            panicKey = readInt(json, "panicKey", org.lwjgl.glfw.GLFW.GLFW_KEY_INSERT);
-            // Migration: if using legacy defaults, swap them to match new defaults
-            if (clickGuiKey == org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_SHIFT && hudEditorKey == org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_CONTROL) {
-                // Legacy config detected; swap keys to match new defaults
-                int temp = clickGuiKey;
-                clickGuiKey = hudEditorKey;
-                hudEditorKey = temp;
+            clickGuiKey = readInt(json, "clickGuiKey", DEFAULT_CLICK_GUI_KEY);
+            hudEditorKey = readInt(json, "hudEditorKey", DEFAULT_HUD_EDITOR_KEY);
+            panicKey = readInt(json, "panicKey", DEFAULT_PANIC_KEY);
+            // One-time migration for files written before the version marker existed: the
+            // first release shipped the GUI and HUD-editor keys swapped. Files saved by the
+            // current version carry "configVersion", so deliberate key swaps survive reloads.
+            int configVersion = readInt(json, "configVersion", 1);
+            if (configVersion < CLIENT_CONFIG_VERSION
+                    && clickGuiKey == LEGACY_CLICK_GUI_KEY && hudEditorKey == LEGACY_HUD_EDITOR_KEY) {
+                clickGuiKey = DEFAULT_CLICK_GUI_KEY;
+                hudEditorKey = DEFAULT_HUD_EDITOR_KEY;
+                // Persist the version stamp immediately so the migration only runs once.
+                saveClientConfig();
             }
         } catch (Exception e) {
             PhantomClient.LOGGER.error("Could not read client.json", e);
@@ -111,6 +136,7 @@ public final class ConfigManager {
 
     private void saveClientConfig() {
         JsonObject json = new JsonObject();
+        json.addProperty("configVersion", CLIENT_CONFIG_VERSION);
         json.addProperty("currentProfile", currentProfile);
         json.addProperty("themeColor", themeColor);
         json.addProperty("guiScale", guiScale);

@@ -18,14 +18,17 @@ public final class ClickGuiModule extends Module {
     @Override
     protected void onEnable() {
         if (Mc.mc() == null) return;
+        // Restoring a profile must not pop the ClickGUI open over the game.
+        if (PhantomClient.config() != null && PhantomClient.config().isLoading()) return;
         ClickGuiScreen screen = PhantomClient.clickGui();
-        Mc.mc().setScreen(screen != null ? screen : new ClickGuiScreen());
+        if (screen == null) return;
+        Mc.setScreen(screen);
     }
 
     @Override
     protected void onDisable() {
-        if (closeOnDisable.getValue() && Mc.mc() != null && Mc.mc().screen instanceof ClickGuiScreen) {
-            Mc.mc().setScreen(null);
+        if (closeOnDisable.getValue() && Mc.mc() != null && Mc.screen() instanceof ClickGuiScreen) {
+            Mc.setScreen(null);
         }
     }
 }

@@ -19,7 +19,7 @@ public final class FastBreak extends Module {
 
     @Override
     public void onTick() {
-        if (!Mc.inGame() || Mc.mc().screen != null) return;
+        if (!Mc.inGame() || Mc.screen() != null) return;
         if (!Mc.mc().options.keyAttack.isDown() || !timer.tryUse(delay.getValue().longValue())) return;
         if (!(Mc.mc().hitResult instanceof BlockHitResult hit)) return;
         Mc.gameMode().continueDestroyBlock(hit.getBlockPos(), hit.getDirection());

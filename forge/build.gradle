@@ -105,6 +105,7 @@ base.archivesName = "phantom-forge-${mcVersion}"
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 sourceSets.main.java.srcDir '../src/main/java'
+sourceSets.main.java.srcDir '../src/era/mc121/java'
 
 minecraft {
     mappings channel: 'official', version: mcVersion
@@ -135,7 +136,7 @@ processResources {
     def metadata = [version: project.version, minecraft: mcVersion, forge: forgeVersion]
     inputs.properties metadata
     filesMatching('META-INF/mods.toml') { expand(metadata) }
-    from('../src/main/resources') { include 'phantom.mixins.json' }
+    from('../src/main/resources') { include 'phantom.mixins.json', 'pack.mcmeta' }
 }
 
 // This Forge line uses official names at runtime, so shared mixins need no SRG refmap.

@@ -1,0 +1,29 @@
+// Maps a Minecraft version (-Pmc) to its compatibility era. The era selects which
+// src/era/<era>/java and loader-era source sets a build compiles, grouping the versions whose
+// client APIs Phantom's shared code is written against:
+//
+//   mc121 : 1.21, 1.21.1          (Input class, 4-arg move Pos, getMinBuildHeight, getTimer)
+//   mc122 : 1.21.2 - 1.21.4       (ClientInput wrapper, trailing horizontalCollision, getMinY)
+//   mc125 : 1.21.5                (Inventory slot accessors, moveVector input, no ArmorItem)
+//   mc126 : 1.21.6 - 1.21.8       (Matrix3x2fStack GUI pose, TriConsumer attribute modifiers)
+//   mc129 : 1.21.9 - 1.21.10      (Vec3 move packets, KeyEvent/MouseButtonInfo input)
+//   mc1211: 1.21.11               (ResourceLocation renamed to Identifier)
+//   mc261 : 26.1                  (unobfuscated, GuiGraphicsExtractor/ContainerInput, still GLFW/Minecraft.screen)
+//   mc262 : 26.2                  (Minecraft.gui.screen(), EntityTypes, still GLFW/ServerboundSwingPacket)
+//   mc26x : 26.3+                 (SDL replacing GLFW, SwingAnimation/ServerboundPunchPacket, PlayerRenderState)
+//
+// Declared as an ext closure so build scripts that `apply from:` this file can call it —
+// methods defined in an applied script are not visible to the applying script.
+ext.eraFor = { String mc ->
+    switch (mc) {
+        case '1.21': case '1.21.1': return 'mc121'
+        case '1.21.2': case '1.21.3': case '1.21.4': return 'mc122'
+        case '1.21.5': return 'mc125'
+        case '1.21.6': case '1.21.7': case '1.21.8': return 'mc126'
+        case '1.21.9': case '1.21.10': return 'mc129'
+        case '1.21.11': return 'mc1211'
+        case '26.1': return 'mc261'
+        case '26.2': return 'mc262'
+        default: return 'mc26x'
+    }
+}

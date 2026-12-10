@@ -8,7 +8,6 @@ import com.phantom.client.util.TickTimer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.item.Items;
 
@@ -50,8 +49,7 @@ public final class AutoFish extends Module {
 
     private FishingHook findBobber(LocalPlayer player) {
         for (Entity entity : Mc.level().entitiesForRendering()) {
-            if (entity.getType() == EntityType.FISHING_BOBBER && entity instanceof FishingHook hook
-                    && hook.getPlayerOwner() == player) {
+            if (entity instanceof FishingHook hook && hook.getPlayerOwner() == player) {
                 return hook;
             }
         }

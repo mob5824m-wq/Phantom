@@ -5,6 +5,7 @@ import com.phantom.client.module.Category;
 import com.phantom.client.module.Module;
 import com.phantom.client.module.settings.NumberSetting;
 import com.phantom.client.util.Mc;
+import com.phantom.client.util.PlayerInput;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.Vec3;
 
@@ -26,7 +27,8 @@ public final class LongJump extends Module {
     private void onMovementInput(MovementInputUpdateEvent event) {
         if (!Mc.inGame() || event.getEntity() != Mc.player()) return;
         LocalPlayer player = Mc.player();
-        boolean jumping = event.getInput().jumping;
+        PlayerInput input = event.getInput();
+        boolean jumping = input != null && input.jumping();
         if (jumping && !lastJump && charge > 0 && player.onGround()) {
             float chargeRatio = Math.min(1.0F, charge / maxCharge.getValue().floatValue());
             double factor = 1.0 + (boost.getValue() - 1.0) * chargeRatio;

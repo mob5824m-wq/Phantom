@@ -3,5 +3,32 @@ pluginManagement {
         maven { url = 'https://maven.fabricmc.net/' }
         gradlePluginPortal()
     }
+    // The loom version depends on the target Minecraft version: -Pmc selects it (default 1.21.1).
+    // MC <= 1.21.8 builds with the historical loom line; 1.21.9/1.21.10 need loom 1.11.7+;
+    // 1.21.11 ships Fabric API modules with Enigma "loom:provided_javadoc" metadata, which
+    // needs loom 1.12.7+ to read. The 26.x line needs a recent loom (and newer Gradle).
+    def mc = providers.gradleProperty('mc').getOrElse('1.21.1').toString()
+    def loomVersion = mc.startsWith('26.') ? '1.19.7'
+            : mc == '1.21.11' ? '1.13.6'
+            : mc in ['1.21.9', '1.21.10'] ? '1.11.7'
+            : '1.10.5'
+    plugins {
+        id 'fabric-loom' version loomVersion
+    }
 }
+
+// Toolchain auto-provisioning: 26.x builds compile with a Java 25 toolchain while Gradle itself
+// runs on the JDK from JAVA_HOME (21 on CI), so the resolver must be able to fetch JDK 25.
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
 rootProject.name = 'phantom-fabric'
+
+// MC 26.x ships unobfuscated (no Mojang mappings); set disableObfuscation before fabric-loom
+// applies and finalizes its extension property during configuration.
+if (providers.gradleProperty('mc').getOrElse('1.21.1').toString().startsWith('26.')) {
+    gradle.beforeProject { project ->
+        project.ext['fabric.loom.disableObfuscation'] = 'true'
+    }
+}

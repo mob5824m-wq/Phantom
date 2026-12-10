@@ -28,15 +28,18 @@ Gradle or network access. Run it with `./launcher/run.sh` (Linux/macOS/Debian) o
 `launcher\run.bat` (Windows). The launcher uses [MinecraftAuth](https://github.com/RaphiMC/MinecraftAuth) for Microsoft device-code auth.
 
 To install the launcher instead of running it from the checkout, build the installers with
-`bash package.sh` / `package.bat` (needs a JDK 21+): a self-contained app that bundles a Java 21
-runtime and the mod jars, as `.exe`/`.msi`, `.dmg`/`.pkg` and `.deb`/`.rpm` installers, plus a
+`bash package.sh` / `package.bat` (needs a JDK; use JDK 25+ to bundle a runtime that can launch
+Minecraft 26.3): a self-contained app that bundles a Java 25 runtime and the mod jars, as `.exe`/`.msi`, `.dmg`/`.pkg` and `.deb`/`.rpm` installers, plus a
 portable version (`bash package.sh --portable`): a folder with the self-contained app image, a
-single `phantom-launcher.jar` that runs on any OS with Java 21+, the mod jars and `run.sh` /
+single `phantom-launcher.jar` that runs on any OS with Java 21+ (Java 25+ to launch Minecraft 26.3), the mod jars and `run.sh` /
 `run.bat` to start it — the same run-file flow as the checkout. CI builds everything on every push
 and attaches it to GitHub Releases on `v*` tags; see [Install](launcher/README.md#install).
 
 The Phantom launcher **auto-injects** this jar at launch (NeoForge copies it into the instance's
-`mods/`; Fabric and Forge load it without copying), so no manual install is needed. Each Minecraft
+`mods/`; Fabric and Forge load it without copying), so no manual install is needed. The launcher
+also lists **Minecraft 26.3** (Fabric/NeoForge/Forge/vanilla, Java 25+); Phantom itself targets
+1.21.1, so on 26.3 it launches without injecting the client. The Phantom master switch
+(**Enable Phantom hacks (cheats)**) parks the client jar as `.phantom-off` instead of deleting it. Each Minecraft
 version and mod loader runs in its own **sandbox** under `.minecraft/instances/<version>-<loader>/`,
 isolating mods, config, saves and options. For other launchers, copy `build/libs/phantom-1.0.0.jar`
 into the instance's `mods/` folder. See the [launcher instructions](launcher/README.md) for details.
@@ -219,17 +222,17 @@ Profiles live in `.minecraft/phantom/profiles/<name>.json` (schema version 2, wi
 | `Insert` | Panic: disable every enabled module (configurable) |
 | Per-module keybind | Toggle that module (configured in ClickGUI) |
 
-In the ClickGUI: left-click a module name toggles it, click `+`/`-` to expand settings, drag sliders, click modes/colours/keybinds to edit, and scroll the module list. Text settings (such as the Seed Finder seed) open an inline editor: type to append, `Backspace` to delete, `Esc` or another click to finish. Search filters by name and description; assigning a key already used by another module or a reserved GUI key shows a warning. Conflicting module keybinds still fire every matching module, so choose unique keys.
+In the ClickGUI: left-click a module name toggles it, click `+`/`-` to expand settings, drag sliders, click modes/colours/keybinds to edit, and scroll the module list or settings panel. Each module's settings panel has its own `Keybind` row so every module can be bound to a key. The **KEYBINDS** button rebinds the ClickGUI, HUD editor and panic keys. Text settings (such as the Seed Finder seed) open an inline editor: type to append, `Backspace` to delete, `Esc` or another click to finish. Search filters by name and description; assigning a key already used by another module or a reserved GUI key shows a warning.
 
 ### Seed Finder / XRay
 
-Enable **Seed Finder** to read the world seed automatically in singleplayer/LAN, or type a known seed when playing on a server (multiplayer servers never send their seed to the client). It can draw the active seed as a small overlay. **XRay** has a `Show Seed` setting that displays the same seed beside its ore overlay, so you always know which world the scan belongs to. The seed persists in the active profile like any other module setting.
+Enable **Seed Finder** to read the world seed automatically in singleplayer/LAN, or type a known seed when playing on a server (multiplayer servers never send their seed to the client). It can draw the active seed as a small overlay. **XRay** has a `Show Seed` setting that displays the same seed beside its ore overlay, so you always know which world the scan belongs to. Use XRay's `Block Filter` row to open the ore picker and tick exactly which blocks are highlighted; `Color Mode = By Ore` gives each ore type its own adjustable outline colour (diamond, emerald, gold, iron, copper, redstone, lapis, coal, ancient debris and other).
 
-In the HUD editor: drag elements, drag the bottom-right corner to resize, use arrows to nudge, `[`/`]` to scale, `H` to hide, `O` to change opacity, `G` to toggle 8 px snapping, `R` to reset and `Esc` to save. Shift-click selects multiple elements; keyboard edits apply to the whole selection.
+In the HUD editor: drag elements, drag the bottom-right corner to resize, use arrows to nudge, `H` to hide, `O` to change opacity, `G` to toggle 8 px snapping, `R` to reset and `Esc` to save. Shift-click selects multiple elements; keyboard edits apply to the whole selection.
 
 ## Launcher
 
-The launcher uses the official Microsoft device-code → Xbox Live → XSTS → Minecraft profile flow. It never asks for or stores a Microsoft password; only a refresh token is kept locally so the next launch can silently renew the session. It detects NeoForge installations and Java 21+ runtimes, manages custom profiles/RAM/JVM arguments, streams game output, and opens crash reports. Each Minecraft version and mod loader runs in its own **sandbox instance** (`.minecraft/instances/<version>-<loader>/`) so mods, config, saves and options never leak between them, while versions/libraries/assets are shared. Phantom is **auto-injected** for NeoForge, Fabric and Forge at launch — no manual install required. Its **Mods** tab lists the active instance's mods with metadata and lets you enable/disable jars, and the Logs tab can copy or save a redacted diagnostics bundle (config, Java info, mod list, log tail and newest crash report). See `launcher/README.md` for details.
+The launcher uses the official Microsoft device-code → Xbox Live → XSTS → Minecraft profile flow. It never asks for or stores a Microsoft password; only a refresh token is kept locally so the next launch can silently renew the session. It supports every Minecraft release from **1.8.9 to the latest plus snapshots**: the Version box always lists 1.21.1, 26.3 and 1.8.9, and **All versions…** opens a searchable catalog of every release from 1.8.9 up and every snapshot (weekly, pre-release, RC) from Mojang's official version manifest, cached in the game directory and refreshed hourly. It detects NeoForge installations and a compatible Java runtime per version (from the version's own `javaVersion` metadata when installed, otherwise from the id: Java 25+ for 26.x, 21+ for 1.20.5+, 17+ for 1.18+, 16+ for 1.17, 8+ for older; an exact matching major is preferred when several runtimes are installed), manages custom profiles/RAM/JVM arguments, streams game output, and opens crash reports. Each Minecraft version and mod loader runs in its own **sandbox instance** (`.minecraft/instances/<version>-<loader>/`) so mods, config, saves and options never leak between them, while versions/libraries/assets are shared. Phantom is **auto-injected** for NeoForge, Fabric and Forge at launch — no manual install required. The **Enable Phantom hacks (cheats)** switch on the Launch tab (mirrored on the Client tab) turns the hacked client on or off per launch; when off, Phantom jars in the instance are parked as `.phantom-off` and restored when you switch it back on. Its **Mods** tab lists the active instance's mods with metadata and lets you enable/disable jars, and the Logs tab can copy or save a redacted diagnostics bundle (config, Java info, mod list, log tail and newest crash report). See `launcher/README.md` for details.
 
 ## Notes
 

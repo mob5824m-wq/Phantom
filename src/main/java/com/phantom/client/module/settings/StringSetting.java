@@ -8,7 +8,7 @@ public final class StringSetting extends Setting<String> {
     private final int maxLength;
 
     public StringSetting(String name, String value, int maxLength, String description) {
-        super(name, description, value == null ? "" : value);
+        super(name, description, value == null ? "" : value, value == null ? "" : value);
         this.maxLength = Math.max(1, maxLength);
         if (getValue().length() > this.maxLength) setValue(getValue().substring(0, this.maxLength));
     }

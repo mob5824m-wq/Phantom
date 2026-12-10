@@ -16,6 +16,13 @@ public final class MobEsp extends Esp {
 
     public MobEsp() {
         super("Mob ESP", "Outlines nearby mobs through walls");
+        // Drop the inherited toggles/colours that the mob-only accept() ignores.
+        removeSetting("Players");
+        removeSetting("Mobs");
+        removeSetting("Items");
+        removeSetting("Self");
+        removeSetting("Player Color");
+        removeSetting("Item Color");
     }
 
     @Override

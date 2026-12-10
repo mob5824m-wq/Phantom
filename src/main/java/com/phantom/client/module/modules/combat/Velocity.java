@@ -15,24 +15,21 @@ public final class Velocity extends Module {
 
     public Velocity() {
         super("Velocity", "Reduces or cancels knockback", Category.COMBAT);
-        mode = mode("Mode", "Reduce", new String[]{"Cancel", "Reduce", "Custom"}, "Velocity handling mode");
-        horizontal = number("Horizontal", 60.0, 0.0, 100.0, 1.0, "Horizontal knockback percentage");
-        vertical = number("Vertical", 60.0, 0.0, 100.0, 1.0, "Vertical knockback percentage");
+        mode = mode("Mode", "Reduce", new String[]{"Cancel", "Reduce"},
+                "Cancel drops all knockback; Reduce scales it by the percentages below");
+        horizontal = number("Horizontal", 60.0, 0.0, 100.0, 1.0, "Horizontal knockback percentage in Reduce mode");
+        vertical = number("Vertical", 60.0, 0.0, 100.0, 1.0, "Vertical knockback percentage in Reduce mode");
         listen(MotionEvent.class, this::onMotion);
     }
 
     private void onMotion(MotionEvent event) {
         if (!Mc.inGame() || event == null) return;
-        switch (mode.getValue()) {
-            case "Cancel" -> event.setCancelled(true);
-            case "Custom" -> {
-                event.setHorizontalFactor(horizontal.getValue() / 100.0);
-                event.setVerticalFactor(vertical.getValue() / 100.0);
-            }
-            default -> {
-                event.setHorizontalFactor(0.5);
-                event.setVerticalFactor(0.5);
-            }
+        if ("Cancel".equals(mode.getValue())) {
+            event.setCancelled(true);
+            return;
         }
+        // "Reduce" honours the configured percentages (it used to hardcode 50%).
+        event.setHorizontalFactor(horizontal.getValue() / 100.0);
+        event.setVerticalFactor(vertical.getValue() / 100.0);
     }
 }

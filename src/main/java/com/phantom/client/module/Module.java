@@ -105,6 +105,11 @@ public abstract class Module {
         return setting;
     }
 
+    /** Reset every setting of this module back to the value it was created with. */
+    public void resetToDefaults() {
+        for (Setting<?> setting : settings) setting.reset();
+    }
+
     protected final BooleanSetting bool(String name, boolean value, String description) {
         return register(new BooleanSetting(name, value, description));
     }
@@ -138,6 +143,11 @@ public abstract class Module {
             if (setting.getName().equalsIgnoreCase(name)) return setting;
         }
         return null;
+    }
+
+    /** Drops a setting registered by a superclass; used by specialised subclasses. */
+    protected final void removeSetting(String name) {
+        settings.removeIf(setting -> setting.getName().equalsIgnoreCase(name));
     }
 
     /* ------------------------------------------------------------------ */

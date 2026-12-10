@@ -23,6 +23,9 @@ public final class HudEditorModule extends Module {
     protected void onEnable() {
         HudManager manager = PhantomClient.hud();
         if (manager == null || HudManager.EDITING) return;
+        // Restoring a profile must not yank the player into the editor screen;
+        // "Auto Open" applies when the user enables the module themselves.
+        if (PhantomClient.config() != null && PhantomClient.config().isLoading()) return;
         if (autoOpen.getValue() && Mc.mc() != null && Mc.mc().level != null) {
             manager.toggleEditor();
         } else {
@@ -34,7 +37,7 @@ public final class HudEditorModule extends Module {
     protected void onDisable() {
         HudManager manager = PhantomClient.hud();
         if (manager == null || !HudManager.EDITING) return;
-        if (Mc.mc() != null && Mc.mc().screen instanceof HudEditorScreen) {
+        if (Mc.mc() != null && Mc.screen() instanceof HudEditorScreen) {
             manager.toggleEditor();
         } else {
             HudManager.EDITING = false;

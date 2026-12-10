@@ -9,6 +9,7 @@ import com.phantom.client.util.Mc;
 import com.phantom.client.util.TickTimer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -31,24 +32,23 @@ public final class InventoryCleaner extends Module {
 
     @Override
     public void onTick() {
-        if (!Mc.inGame() || Mc.mc().screen != null || !timer.tryUse(delay.getValue().longValue())) return;
+        if (!Mc.inGame() || Mc.screen() != null || !timer.tryUse(delay.getValue().longValue())) return;
         LocalPlayer player = Mc.player();
         for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
-            if (protectHotbar.getValue() && slot == player.getInventory().selected) continue;
+            if (protectHotbar.getValue() && slot == Mc.selectedSlot(player)) continue;
             ItemStack stack = player.getInventory().getItem(slot);
             if (stack.isEmpty() || keep(stack, player)) continue;
-            Mc.clickSlot(0, Mc.containerSlot(slot), 0, ClickType.THROW);
+            // Button 1 drops the whole stack; button 0 would trickle one item per cycle.
+            Mc.clickSlot(0, Mc.containerSlot(slot), 1, ClickType.THROW);
             break;
         }
     }
 
     private boolean keep(ItemStack stack, LocalPlayer player) {
         if (protectArmor.getValue()) {
-            for (ItemStack armor : player.getInventory().armor) {
-                if (!armor.isEmpty() && armor == stack) return true;
-            }
-            if (!player.getInventory().offhand.get(0).isEmpty() && player.getInventory().offhand.get(0) == stack) {
-                return true;
+            for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST,
+                    EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.OFFHAND}) {
+                if (player.getItemBySlot(slot) == stack) return true;
             }
         }
         return switch (whitelist.getValue()) {

@@ -15,6 +15,14 @@ public final class ItemEsp extends Esp {
 
     public ItemEsp() {
         super("Item ESP", "Highlights dropped items on the ground");
+        // Drop the inherited toggles/colours that the item-only accept() ignores.
+        removeSetting("Players");
+        removeSetting("Mobs");
+        removeSetting("Items");
+        removeSetting("Self");
+        removeSetting("Player Color");
+        removeSetting("Mob Color");
+        removeSetting("Item Color");
     }
 
     @Override
